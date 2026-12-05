@@ -59,9 +59,14 @@ Owner: the base encoder still misbehaves after the 2026-11-25 flash (da1fc00). N
 schedulers+Oled pass peaks of 10.6 ms (75 passes over 1 ms); check how the encoder is sampled (ISR vs main loop) and whether
 these long passes lose or double steps. Ask the owner for the exact symptom (skips, wrong direction, double steps, dead).
 
-## Base stack headroom unverified (2026-11-25)
-A paint check from `end` (0x20004708) to `_estack` (0x20007800) found 0 untouched bytes. Check where (and whether) the stack is
-painted at boot before concluding anything; then measure the high-water mark properly (skill stack-usage-estimate for the static side).
+## Stack headroom: measured, ample (2026-12-05)
+- Base paints from the heap break up to SP-64 at boot (`ram::paintStack`, main.cpp); the 2026-11-25 "0 untouched" scan started at
+  `end`, inside the heap. Measured from the paint: deepest stack 1480 B after ~40 min of pairing/heal traffic, 10.7 KB never
+  touched (`stack` debug command shows the same). Static (-fstack-usage, no LTO): deepest chain main 248 > router::process 248 >
+  handleLocal 336 > sendCdc 304 > encode 168 (~1.5 KB), no dynamic frames.
+- Remote has no boot paint; painted from the debugger (halted 0.29 s, `end`..SP-256): 1024 B deepest in normal use. Its boot peak is
+  static: main 496 + diag::loadPersisted 4224 (4 KB sector image on the stack) + loadSlotPage 272, ~5 KB of 24.9 KB free RAM.
+- Re-check after a full `pytest -m hw` run (plan step 4). No firmware change needed.
 
 ## RNBD350 migration: checks still to run on a full bench (open since 2026-11-05)
 
