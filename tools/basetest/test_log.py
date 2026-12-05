@@ -26,6 +26,9 @@ def log():
     yield L
     err = L.error
     L.close()
+    # LogLinks the test opened and did not close (e.g. `log, _ = reboot(link, log, ...)` without a final close)
+    for x in list(loglink.LogLink.live):
+        x.close()
     assert err is None, f"loglink thread failed: {err!r}"
 
 

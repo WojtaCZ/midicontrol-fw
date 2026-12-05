@@ -60,6 +60,20 @@ def _node(name, majmin) -> str:
     return node
 
 
+
+def close_port(ser):
+    """Closes a CDC port so that the base sees DTR drop. Linux drops DTR on close only with HUPCL, and the termios of
+    /dev/ttyACMn is kept per minor number across devices: a number used earlier by another device (PPK2, ST-Link VCP)
+    can come back with -hupcl, and the base then never sees the port close (DTR stays high)."""
+    try:
+        ser.dtr = False
+    except Exception:  # noqa: BLE001 - the device may already be gone
+        pass
+    try:
+        ser.close()
+    except Exception:  # noqa: BLE001
+        pass
+
 def find_port(interface: str = PROTOCOL_ITF, name: str = None) -> str:
     """Base CDC port: the protocol interface (bInterfaceNumber 00), or with `name` the interface matching the string
     (log CDC). Never returns an interface other than the requested one."""
@@ -266,10 +280,7 @@ class Link:
         self._reader.join(2)
         if self._ka:
             self._ka.join(2)
-        try:
-            self.ser.close()
-        except Exception:
-            pass
+        close_port(self.ser)
 
     def attach(self, timeout=15.0, settle=2.0):
         """After detach(): waits for the CDC to be enumerated again, opens it and restarts the threads (keepalive, if enabled).
@@ -301,7 +312,4 @@ class Link:
     def close(self):
         self._stop.set()
         self._reader.join(1)
-        try:
-            self.ser.close()
-        except Exception:
-            pass
+        close_port(self.ser)

@@ -28,6 +28,11 @@ def find_log_port() -> str:
 
 
 class LogLink:
+    # Every LogLink not yet closed, in opening order: the `log` fixture (test_log.py) closes the ones its test opened
+    # (helpers like test_fault.reboot() return a new LogLink, and a test that only rebinds `log` would leak it: its reader
+    # keeps the tty open, the next test's open is a second access and the base never sees DTR drop)
+    live = []
+
     def __init__(self, port=None, ser=None):
         self.port = port or (None if ser else find_log_port())
         self.ser = ser or serial.Serial(self.port, 115200, timeout=0.05, write_timeout=2)
@@ -41,6 +46,7 @@ class LogLink:
         self.error = None
         self._reader = threading.Thread(target=self._read_loop, daemon=True)
         self._reader.start()
+        LogLink.live.append(self)
 
     def _read_loop(self):
         try:
@@ -152,9 +158,8 @@ class LogLink:
         return replies
 
     def close(self):
+        if self in LogLink.live:
+            LogLink.live.remove(self)
         self._stop.set()
         self._reader.join(1)
-        try:
-            self.ser.close()
-        except Exception:
-            pass
+        usblink.close_port(self.ser)
