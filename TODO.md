@@ -33,7 +33,7 @@ read but returned no data") because the base USB CDC disappears, and the run han
 dropping off USB is worth a root cause: next step is a run with base fault/reset-cause readout (`fault::` / RCC_CSR) right
 after the CDC disappears.
 
-## D3 Pairing confirmation on both devices (2026-11-24, code done on backlog/pair-1124, BENCH OPEN)
+## D3 Pairing confirmation on both devices (2026-11-24; step 1 passes 2026-12-05, steps 2-5 OPEN)
 The base pairing now ends in a handshake (see CLAUDE.md, Pairing): code shown on base and remote, Ano on both stores the bond; Ne, timeout or a silent peer: `K,1` + `U,Z`, settings untouched. Also `Y` after config/reboot/disconnect (audit B1). Flash BOTH devices (an old remote does not answer `PAIR_REQ`, pairing then fails after 5 s). Already bonded boards stay bonded (a bonded reconnect needs no handshake), no re-pair needed.
 Bench steps:
 1. Pair new: base Nastaveni -> Sparovat ovladac; remote Nastaveni -> Sparovat zakl. Both show `Sparovat? Kod nnnnnn` (same number, cursor on Ne). Left+OK (Ano) on both: base says Sparovano, link reconnects, MIDI/PC path works.
@@ -43,15 +43,17 @@ Bench steps:
 5. Phone check: a phone (nRF Connect) cannot connect to the base at any time (Y) and cannot finish pairing with the remote window (no `Sparovat?` ever completes).
 Open: Ne/timeout leaves the module with `U,Z`: the old remote bond on the base is gone, a second pairing of the same pair re-bonds silently.
 
-**Bench 2026-11-25: step 1 FAILS (to fix).** Both devices on da1fc00 / 7d6a8b5 (fonts fix, no more base crash). The base shows
-`Parovani selhalo`; the remote shows `Zamitnuto, znovu` or `Cekam na zakladnu`. Base debug log: `pairing failed in state 3`, then every
-~5 s `connect 40843204625F` -> `phy tx 2 rx 2` -> `connect failed during setup, last rssi -128 dBm` about 23 ms later, plus
-`cmd failed: Z` every 5 s. So the remote drops the base right after the connect. Hypothesis: the handshake was rejected (remote sent
-`K,1` + `U,Z`) and the remote now refuses the base until its pairing window is reopened. Note that the base's `Z` fails too.
-Next: read the remote over its ST-Link (PeerGuard pending/bond, `baseMac` in settings, diag records, RX ring `rxBuf`/`rxHead`) to see
-why it rejects in state 3; check whether the remote window had expired or the handshake timed out (5 s silent peer); then fix and
-redo steps 1-5. Remote side: `../midicontroller-fw/TODO.md` ("D3 pairing fails on the bench").
-
+**Bench 2026-11-25: step 1 failed; root cause found and base fixed 2026-12-05.** On 2026-12-05 Ano on both devices pairs fine
+(DONE on both, link back over Coded). The endless `connect failed during setup` came after a FAILED handshake on an already bonded
+pair: both modules `U,Z`, the base reconnects while the remote's 60 s window is still open, the link re-bonds (Just Works), the
+remote takes its own base as a pending peer, gets no `PAIR_REQ`, aborts after 5 s and runs `K,1` + `U,Z` on its module only. The
+base module keeps its bond, the remote module has none, and every reconnect then drops ~120 ms after `%CONNECT%`, forever (`LB` on
+the base showed the bond). Fix (base): 3 setup failures in a row on the stored remote outside pairing -> `U,Z` and log
+`stale bond, unbonding` (`linkstats::Stats::staleBondSuspected`, host test ConsecutiveSetupFailuresSuspectAStaleBond). Bench: after
+a Ne on the remote the link is back by itself after ~65 s (the cycle repeats while the remote window is open). The `cmd failed: Z`
+every 5 s was the reconnect job's `Z` answering `Err` with no attempt running: now a DEBUG line.
+Open (owner): should the remote treat its stored base as pending when it reconnects inside the window (that is what makes the
+recovery take ~65 s instead of ~15 s)? Should a Ne on an existing pair wipe the old bond at all? Still to run: steps 2-5.
 ## Base encoder still faulty (bench 2026-11-25, to fix)
 Owner: the base encoder still misbehaves after the 2026-11-25 flash (da1fc00). Not investigated yet. Lead: `loop_stats` shows
 schedulers+Oled pass peaks of 10.6 ms (75 passes over 1 ms); check how the encoder is sampled (ISR vs main loop) and whether

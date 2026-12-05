@@ -314,7 +314,10 @@ namespace Bluetooth{
 
 			case EngineState::WAIT_RESP:
 				if (_sawPrompt || _sawProgress || (now - _engineTimestamp) > CMD_TIMEOUT) {
-					if (_sawErr || !(_sawPrompt || _sawProgress)) {
+					if (_sawErr && _sawPrompt && strcmp(_jobCommands[_jobIndex], "Z") == 0) {
+						// Z with no connection attempt running answers Err: expected before every reconnect CE (was a WARNING every 5 s)
+						Debug::log(Debug::Level::DEBUG, "ble", "Z: no attempt to cancel");
+					} else if (_sawErr || !(_sawPrompt || _sawProgress)) {
 						// The bare command ("C", "Z") would say nothing in the log — add context
 						Debug::log(Debug::Level::WARNING, "ble", "cmd failed: %s", _jobCommands[_jobIndex]);
 					}

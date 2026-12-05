@@ -108,7 +108,10 @@ namespace linkstats {
 	bool Stats::onLost(bool isErrConn, uint32_t nowMs) {
 		rssi = RSSI_UNKNOWN;
 		rssiEver = false;
-		if (!established) return false; // setup failed (FAULTS 2.2): a pending reconnect time keeps running
+		if (!established) { // setup failed (FAULTS 2.2): a pending reconnect time keeps running
+			if (setupFails < 0xFF) ++setupFails;
+			return false;
+		}
 		established = false;
 		c.losses = sat(c.losses);
 		if (isErrConn) c.errConn = sat(c.errConn);
@@ -127,6 +130,7 @@ namespace linkstats {
 
 	void Stats::onStreamOpen(uint32_t nowMs) {
 		established = true;
+		setupFails = 0;
 		if (!lossPending) return;
 		lossPending = false;
 		uint32_t d = nowMs - lossAt;

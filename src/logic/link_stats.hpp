@@ -54,6 +54,9 @@ namespace linkstats {
 		uint32_t lossAt = 0;
 		bool lossPending = false;
 		bool established = false; // the current link reached STREAM_OPEN
+		uint8_t setupFails = 0;   // links in a row that ended before STREAM_OPEN
+		// D3 bench 2026-12-05: this many setup failures in a row mean the base module holds keys the remote module dropped
+		static constexpr uint8_t STALE_BOND_SETUP_FAILS = 3;
 		uint32_t lastRebootAt = 0;
 		bool rebootEver = false;
 
@@ -64,6 +67,8 @@ namespace linkstats {
 		// Returns ms since the previous unexpected reboot (0 = first one)
 		uint32_t onUnexpectedReboot(uint32_t nowMs);
 		void onStreamOpen(uint32_t nowMs);
+		bool staleBondSuspected() const { return setupFails >= STALE_BOND_SETUP_FAILS; }
+		void clearSetupFails() { setupFails = 0; }
 		void onSecureRetry();
 		void setRssi(int8_t dbm, uint32_t nowMs);
 		void setPeerRssi(int8_t dbm, uint32_t nowMs);

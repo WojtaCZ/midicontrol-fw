@@ -84,6 +84,32 @@ TEST(LinkStats, SetupFailureBeforeStreamOpenIsNotALoss) {
 	EXPECT_EQ(s.c.lastReconnectMs, 3000); // measured from the real loss
 }
 
+// D3 bench 2026-12-05: after a rejected pairing the base module kept a bond the remote module had wiped; every reconnect then
+// ended ~120 ms after %CONNECT%, before %STREAM_OPEN%, forever. Consecutive setup failures point at stale keys (main: U,Z).
+TEST(LinkStats, ConsecutiveSetupFailuresSuspectAStaleBond) {
+	Stats s;
+	for (uint8_t i = 0; i < Stats::STALE_BOND_SETUP_FAILS - 1; ++i) {
+		s.onConnect();
+		EXPECT_FALSE(s.onLost(false, 1000u * i));
+		EXPECT_FALSE(s.staleBondSuspected()); // one failed setup after a base boot is normal (FAULTS 2.2)
+	}
+	s.onConnect();
+	s.onLost(false, 9000);
+	EXPECT_TRUE(s.staleBondSuspected());
+	s.clearSetupFails(); // main wiped the bond: count again from zero
+	EXPECT_FALSE(s.staleBondSuspected());
+	for (uint8_t i = 0; i < Stats::STALE_BOND_SETUP_FAILS - 1; ++i) {
+		s.onConnect();
+		s.onLost(false, 10000u + i);
+	}
+	s.onConnect();
+	s.onStreamOpen(12000); // a link that opened its stream proves the keys
+	s.onLost(false, 13000);
+	s.onConnect();
+	s.onLost(false, 14000);
+	EXPECT_FALSE(s.staleBondSuspected());
+}
+
 TEST(LinkStats, RebootInterval) {
 	Stats s;
 	EXPECT_EQ(s.onUnexpectedReboot(5000), 0u);

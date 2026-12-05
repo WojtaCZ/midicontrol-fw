@@ -782,6 +782,16 @@ extern "C" int main(void) {
 						Debug::log(Debug::Level::INFO, "ble", "%s, last rssi %d dBm, conn %u/%u/%u", what, rssi,
 								   static_cast<unsigned>(ls.params.interval), static_cast<unsigned>(ls.params.latency),
 								   static_cast<unsigned>(ls.params.timeout));
+						// D3 bench 2026-12-05: after a rejected pairing the remote module wiped its bond but ours kept it; every
+						// reconnect to the stored remote then dropped ~120 ms after %CONNECT%, forever. With both bond tables empty
+						// the next reconnect bonds again (Just Works) and the remote accepts its stored base.
+						if (!lost && _peerAddrMatched && !Bluetooth::isPairing() && ls.staleBondSuspected()) {
+							ls.clearSetupFails();
+							if (Bluetooth::queueCommand("U,Z")) {
+								Debug::log(Debug::Level::WARNING, "ble", "%u setup failures in a row: stale bond, unbonding",
+										   static_cast<unsigned>(linkstats::Stats::STALE_BOND_SETUP_FAILS));
+							}
+						}
 					}
 					_secureOnStreamOpen = false;
 					_peerAddrMatched = false;
