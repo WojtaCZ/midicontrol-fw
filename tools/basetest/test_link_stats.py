@@ -53,9 +53,10 @@ def linked(link, base, remote):
     remote.write(remote.sym("Bluetooth::rssiPollDisabled"), b"\x00")
     wait_until(lambda: remote_alive(base), 30, interval=0.5, what="remote alive")
     # the first RSSI poll comes within ~10 s of the secured link
-    # the polls run every 7 s (base) and 11 s (remote)
+    # the polls run every 7 s (base) and 11 s (remote). The remote skips a poll when a frame arrived in the last 300 ms
+    # (RSSI_QUIET_MS): asking GET_INFO every second fills those quiet windows, so ask every 4 s and allow 5 remote polls
     for dst, name in ((proto.ADDR_BASE, "base"), (proto.ADDR_REMOTE, "remote")):
-        wait_until(lambda: struct.unpack("2b", info(link, dst).get(TAG_RSSI, b"\x80\x80"))[0] != UNKNOWN, 30, interval=1.0, what=f"{name} RSSI")
+        wait_until(lambda: struct.unpack("2b", info(link, dst).get(TAG_RSSI, b"\x80\x80"))[0] != UNKNOWN, 60, interval=4.0, what=f"{name} RSSI")
     yield
     base.write(base.sym("Bluetooth::_rssiPollDisabled"), b"\x01")
     remote.write(remote.sym("Bluetooth::rssiPollDisabled"), b"\x01")
