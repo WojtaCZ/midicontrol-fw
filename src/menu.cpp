@@ -456,7 +456,38 @@ static void onPairStatusDismiss(void* userData) {
     nav.pop();
 }
 
-static ui::SplashScreen pairStatusScreen("Parovani", "", "Hledam ovladac...", onPairStatusDismiss);
+// Owner 2026-12-06: the result ("Sparovano" + the remote's address, "Zamitnuto", ...) closes itself after NOTICE_MS like the
+// other notices; the progress texts ("Hledam ovladac...", "Potvrd na ovladaci") stay until the pairing ends.
+class PairStatusScreen : public ui::SplashScreen {
+    public:
+        using ui::SplashScreen::SplashScreen;
+        void showProgress(const char* text) { armed_ = false; setComment(text); setComment2(nullptr); }
+        void showResult(const char* text, const char* detail, uint32_t timeoutMs) {
+            setComment(text);
+            setComment2(detail);
+            armed_ = true;
+            timeoutMs_ = timeoutMs;
+            sinceMs_ = static_cast<uint32_t>(stmcpp::systick::getTicks());
+        }
+        bool handleInput(ui::InputEvent event) override {
+            if (event == ui::InputEvent::Enter || event == ui::InputEvent::Back) armed_ = false;
+            return ui::SplashScreen::handleInput(event);
+        }
+        // Real time, not the scroll step count: render() also runs on forced redraws
+        void tickScroll(int elapsedMs) override {
+            ui::SplashScreen::tickScroll(elapsedMs);
+            if (armed_ && nav.current() == this && static_cast<uint32_t>(stmcpp::systick::getTicks()) - sinceMs_ >= timeoutMs_) {
+                armed_ = false;
+                onPairStatusDismiss(nullptr);
+            }
+        }
+    private:
+        bool armed_ = false;
+        uint32_t timeoutMs_ = 0;
+        uint32_t sinceMs_ = 0;
+};
+
+static PairStatusScreen pairStatusScreen("Parovani", "", "Hledam ovladac...", onPairStatusDismiss);
 
 // D3 (2026-11-24): confirmation of the pairing code (main.cpp, protocol/pairing.hpp). Starts on "Ne" so a stray click does not pair.
 static char pairingPrompt[32] = "Sparovat?";
@@ -681,7 +712,8 @@ static void pairCallback(ui::MenuItem* item, void* userData) {
     // RN4870 is not working (running without BLE, spec R21): immediate message instead of waiting for the timeout
     bool up = Bluetooth::isUp();
     if (up && Bluetooth::startPairing() != 0) return;
-    pairStatusScreen.setComment(up ? "Hledam ovladac..." : "BLE nefunguje");
+    if (up) pairStatusScreen.showProgress("Hledam ovladac...");
+    else pairStatusScreen.showResult("BLE nefunguje", nullptr, NOTICE_MS);
     if (!_pairStatusShown) {
         _pairStatusShown = true;
         nav.push(&pairStatusScreen);
@@ -929,9 +961,16 @@ ui::MenuItem& checkboxMidiRole() {
     return serviceItems[0];
 }
 
-void showPairingResult(const char* text) {
+void showPairingResult(const char* text, const char* peerAddr) {
     if (!_pairStatusShown) return;
-    pairStatusScreen.setComment(text);
+    pairStatusScreen.showResult(text, peerAddr, NOTICE_MS);
+    Oled::wakeupCallback();
+    nav.forceRender();
+}
+
+void showPairingAwaitingPeer() {
+    if (!_pairStatusShown) return;
+    pairStatusScreen.showProgress("Potvrd na ovladaci");
     Oled::wakeupCallback();
     nav.forceRender();
 }

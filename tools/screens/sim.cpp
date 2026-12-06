@@ -11,7 +11,7 @@
 //   state <k>=<v>                             pc, connected, ble, remote ("-" = none), display, song, verse,
 //                                             letter, sleeping, power, led, midi
 //   event <name> [args]                       playing <song> | stopped | anchor <label> | songs <a;b;c|-> [more]
-//                                             | songs_delay | songs_timeout | pairing <text> | pairing_key <code> | pairing_close | fw <transfer|install|error> <pct>
+//                                             | songs_delay | songs_timeout | pairing <text> | paired <addr> | pairing_wait | pairing_key <code> | pairing_close | fw <transfer|install|error> <pct>
 //                                             | fw_end | recording <on|off> | recfail <busy|nosupport|other|none> | pclost | fail <TYPE> <timeout|nak|notsent> [text] | abort [organ] | pcalive <on|off> | sync_power | poweroff
 //   expect screen <id>                        id: splash main settings service firmware display bluetooth pairing pairkey
 //                                             songs_loading songs nowplaying fwupdate nopc recording error abort
@@ -181,6 +181,8 @@ static std::string event(const std::string &name, const std::string &rest) {
 	else if (name == "songs_delay") GUI::songListDelayShow();
 	else if (name == "songs_timeout") GUI::songListTimeout();
 	else if (name == "pairing") GUI::showPairingResult((keep[2] = rest).c_str());
+	else if (name == "paired") GUI::showPairingResult("Sparovano", (keep[3] = a).c_str()); // + the remote's address
+	else if (name == "pairing_wait") GUI::showPairingAwaitingPeer();
 	else if (name == "pairing_key") GUI::showPairingConfirm(static_cast<uint32_t>(std::atol(a.c_str())));
 	else if (name == "pairing_close") GUI::closePairingConfirm();
 	else if (name == "fw") {

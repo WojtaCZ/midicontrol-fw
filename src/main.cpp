@@ -79,7 +79,7 @@ static void pairingFinished(bool ok, Bluetooth::PairingState failedIn) {
 			settings::setRemoteAddr(Bluetooth::pendingConnectAddr());
 			settings::save();
 		}
-		GUI::showPairingResult("Sparovano");
+		GUI::showPairingResult("Sparovano", settings::remoteAddr());
 	} else {
 		Debug::log(Debug::Level::WARNING, "ble", "pairing failed in state %u", static_cast<unsigned>(failedIn));
 		_reconnectNeeded = true;
@@ -192,6 +192,7 @@ static void pairAnswer(bool accept) {
 	uint8_t buf[protocol::pairing::CONFIRM_SIZE];
 	protocol::pairing::Step step = s_pair.onLocal(accept);
 	if (accept) pairSend(protocol::MsgType::PAIR_CONFIRM, buf, s_pair.confirm(true, buf));
+	if (accept && step == protocol::pairing::Step::NONE) GUI::showPairingAwaitingPeer(); // the remote still has to answer
 	pairStep(step);
 }
 

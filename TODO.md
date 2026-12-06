@@ -1,5 +1,10 @@
 # TODO
 
+## DONE 2026-12-06: pairing UX from the m01 bench walk (owner)
+The other device's address on "Sparovano"; "Potvrd na ovladaci" after the local Ano until the remote answers;
+result screens close themselves after 5 s (systick, not frame counts).
+Sim flow 07c; owner re-check PASS on the bench.
+
 ## DONE 2026-12-06: twin Spoustim / Zastaveno, base emergency stop removed
 Base: now_playing Starting state (30 s timeout), GUI::showStarting, router SIGNAL_STARTING, flow 13b, C12 hold screen deleted.
 Owner 2026-12-06, bench PASS 2026-12-06 (owner: "works great"). Protocol v3: SIGNAL_STARTING 0x35 (PC -> remote, base reads it in transit).

@@ -1,0 +1,41 @@
+# Owner 2026-12-06: after Ano on the base "Potvrd na ovladaci" (not "Hledam ovladac..." again) until the remote answers;
+# "Sparovano" shows the remote's address and closes itself after 5 s; a progress text never closes itself.
+tick 3000
+key down
+key down
+key enter
+key down
+key down
+key down
+key down
+key down
+key enter
+expect screen pairing
+expect text Hledam ovladac...
+tick 8000
+expect screen pairing
+event pairing_key 123456
+expect screen pairkey
+key left
+key enter
+event pairing_wait
+expect screen pairing
+expect text Potvrd na ovladaci
+expect notext Hledam ovladac...
+tick 8000
+expect screen pairing
+event paired D88039FA1B2C
+expect text Sparovano
+expect text D88039FA1B2C
+tick 4500
+expect screen pairing
+tick 600
+expect screen settings
+key enter
+expect screen pairing
+expect text Hledam ovladac...
+expect notext D88039FA1B2C
+event pairing Ovladac nenalezen
+expect text Ovladac nenalezen
+tick 5100
+expect screen settings

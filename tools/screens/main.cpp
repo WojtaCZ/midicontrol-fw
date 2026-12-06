@@ -81,8 +81,6 @@ int main(int argc, char **argv) {
 	key(E::Enter);
 	snap("settings_led", "Settings: LED (checkbox)");
 	key(E::Down);
-	snap("settings_midi", "Settings: Ident. MIDI (checkbox)");
-	key(E::Down);
 	snap("settings_power", "Settings: organ power (checkbox, off)");
 	key(E::Enter);
 	snap("settings_power_on", "Settings: organ power on");
@@ -98,8 +96,12 @@ int main(int argc, char **argv) {
 	run(4000);
 	snap("settings_pair_scrolled", "Settings: long item scrolled");
 	key(E::Down);
+	snap("settings_service", "Settings: Servis (submenu)");
+	key(E::Down);
 	snap("settings_back", "Settings: Zpet (back)");
 
+	// Info screens: back up to Verze FW
+	key(E::Up);
 	key(E::Up);
 	key(E::Up);
 	key(E::Up);
@@ -118,10 +120,19 @@ int main(int argc, char **argv) {
 	key(E::Down);
 	key(E::Enter);
 	snap("pairing_search", "Pairing: searching for the remote");
-	GUI::showPairingResult("Sparovano");
-	snap("pairing_done", "Pairing: paired");
+	GUI::showPairingAwaitingPeer();
+	snap("pairing_wait_remote", "Pairing: Ano given on the base, waiting for the remote's answer");
+	GUI::showPairingResult("Sparovano", "D88039FA1B2C");
+	snap("pairing_done", "Pairing: paired, with the remote's address (closes itself after 5 s)");
+	key(E::Enter);
+	key(E::Enter);
 	GUI::showPairingResult("Ovladac nenalezen");
-	snap("pairing_not_found", "Pairing: remote not found");
+	snap("pairing_not_found", "Pairing: remote not found (closes itself after 5 s)");
+	key(E::Enter);
+	key(E::Down);
+	key(E::Enter);
+	snap("service_midi", "Servis: Ident. MIDI (checkbox)");
+	key(E::Down);
 	key(E::Enter);
 	key(E::Down);
 	key(E::Enter);

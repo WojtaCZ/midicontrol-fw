@@ -43,8 +43,11 @@ namespace GUI {
     ui::MenuItem& checkboxLedMaster();
     ui::MenuItem& checkboxMidiRole();
 
-    // Pairing result from the menu ("Sparovano", ...) on the "Parovani" screen, if it is open
-    void showPairingResult(const char* text);
+    // Pairing result from the menu ("Sparovano", ...) on the "Parovani" screen, if it is open; peerAddr = the remote's address
+    // on the 2nd line (nullptr: none). The result closes itself after 5 s (or on a key).
+    void showPairingResult(const char* text, const char* peerAddr = nullptr);
+    // D3: this side said Ano, the remote has not answered yet ("Potvrd na ovladaci")
+    void showPairingAwaitingPeer();
     // D3: the pairing code confirmation (Ano/Ne, starts on Ne); the answer goes to the handler after the dialog closed
     void showPairingConfirm(uint32_t code);
     void closePairingConfirm();
