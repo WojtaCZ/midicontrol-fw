@@ -46,6 +46,12 @@ set(DEVICE STM32G431xx)
 
 add_compile_definitions(DEVICE=${DEVICE})
 
+# Power A/B builds only (plan 6.2: remote current with 1M instead of Coded S8). Never ON in a release.
+option(MC_BLE_AB_PHY1M "A/B test: request 1M PHY instead of Coded S8" OFF)
+if(MC_BLE_AB_PHY1M)
+	add_compile_definitions(MC_BLE_AB_PHY1M=1)
+endif()
+
 # DIN OUT running status (src/logic/running_status.hpp, 2026-11-22): omits repeated status bytes and sends
 # Note Off as Note On velocity 0 (shorter chords on the 31250 Bd wire). Revert with -DMIDI_RUNNING_STATUS=OFF
 # if the organ misreads notes (then every message goes out in full, as before).

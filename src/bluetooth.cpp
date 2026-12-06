@@ -1,4 +1,9 @@
 #include "bluetooth.hpp"
+
+// Power A/B build (plan 6.2, cmake -DMC_BLE_AB_PHY1M=ON): never in a release; the default is Coded S8.
+#ifndef MC_BLE_AB_PHY1M
+#define MC_BLE_AB_PHY1M 0
+#endif
 #include "wdg.hpp"
 #include "debug.hpp"
 #include "led.hpp"
@@ -729,7 +734,11 @@ namespace Bluetooth{
 		// CSPHY,<handle>,<tx bitmap>,<rx bitmap>,<option>: 04 = Coded PHY, option 02 = S8 (125 kbit/s, about +12 dB link budget over 1M).
 		// The preference is not kept: it is sent again for every connection. Answer: %PHY_UPDATED% or %ERR_PHYUPDATE%.
 		char cmd[MAX_COMMAND_LEN];
+#if MC_BLE_AB_PHY1M
+		snprintf(cmd, sizeof(cmd), "CSPHY,%s,01,01,00", _connHandle); // power A/B build only (plan 6.2): 1M PHY
+#else
 		snprintf(cmd, sizeof(cmd), "CSPHY,%s,04,04,02", _connHandle);
+#endif
 		bool ok = queueCommand(cmd);
 		// Connection parameters for THIS link (T is lost on reboot, so every connection): the module's initial ST values alone did not
 		// take effect on the bench (the link still ran 720 ms, the remote's default preference). The central accepts what it requests itself.
