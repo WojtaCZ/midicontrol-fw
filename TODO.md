@@ -1,5 +1,13 @@
 # TODO
 
+## DONE 2026-12-06: twin Spoustim / Zastaveno, base emergency stop removed
+Base: now_playing Starting state (30 s timeout), GUI::showStarting, router SIGNAL_STARTING, flow 13b, C12 hold screen deleted.
+Owner 2026-12-06, bench PASS 2026-12-06 (owner: "works great"). Protocol v3: SIGNAL_STARTING 0x35 (PC -> remote, base reads it in transit).
+- Both screens show Prehravac "Spoustim" + code at once, whoever starts the song (was: base waited for SIGNAL_PLAYING after the 3 s warm-up).
+- STARTING / PLAYING bring the player to the front on both; after a play ends both show "Zastaveno" + the code 1.5 s, then the main menu.
+- Base hold "Nouzove stop" removed (Stop does the same); remote MF emergency hold and base "Nouzove / Preruseno" stay.
+- Not committed yet: needs the protocol submodule commits in every copy.
+
 ## DIN OUT running status (owner, 2026-11-22) - implemented, organ check open
 
 - Done: `midi::send` sends running status (`src/logic/running_status.hpp`, host tests RunningStatus.*). It leaves out a repeated
@@ -33,7 +41,7 @@ read but returned no data") because the base USB CDC disappears, and the run han
 dropping off USB is worth a root cause: next step is a run with base fault/reset-cause readout (`fault::` / RCC_CSR) right
 after the CDC disappears.
 
-## D3 Pairing confirmation on both devices (2026-11-24; steps 1-3 PASS 2026-12-05/06; steps 4-5 owner)
+## D3 Pairing confirmation on both devices (2026-11-24) DONE 2026-12-06: steps 1-3 PASS 2026-12-05/06, steps 4-5 PASS (owner)
 The base pairing now ends in a handshake (see CLAUDE.md, Pairing): code shown on base and remote, Ano on both stores the bond; Ne, timeout or a silent peer: `K,1` + unbond of the asking remote only (`LB`, `U,<slot>`; not when it is the stored remote), settings untouched. Also `Y` after config/reboot/disconnect (audit B1). Flash BOTH devices (an old remote does not answer `PAIR_REQ`, pairing then fails after 5 s). Already bonded boards stay bonded (a bonded reconnect needs no handshake), no re-pair needed.
 Bench steps:
 1. Pair new: base Nastaveni -> Sparovat ovladac; remote Nastaveni -> Sparovat zakl. Both show `Sparovat? Kod nnnnnn` (same number, cursor on Ne). Left+OK (Ano) on both: base says Sparovano, link reconnects, MIDI/PC path works.
@@ -60,7 +68,7 @@ answered by the remote): step 2 PASS 4/4 - Ano base/Ne remote `pairing failed (3
 answer `(3)` at +30 s (the remote's timeout rejects first); never `pairing done`, stored remote kept, bonded link back in 12-15 s.
 After a reject the log shows `uart error (1)`, `$$$ timeout`, `cmd failed: K,1` and 2 `connect failed during setup` before the
 reconnect (harmless, noted). Step 3 PASS 3/3: reset remote / base / both -> bonded reconnect in ~6.3 s, no pairing lines.
-Still to run (owner, not automatable here): step 4 power cycle (the remote runs from the PPK2, no power toggle), step 5 phone.
+Step 4 PASS 2026-12-06 (owner): power cycle base / remote -> bonded reconnect, no pairing prompt. Step 5 PASS 2026-12-06 (owner, nRF Connect): no connect/bond to the base, the remote window never reaches `Sparovat?` from the phone, stored base kept.
 ## Base encoder button: polarity fixed (26f9003, 2026-12-06), owner confirmed working 2026-12-06 (DONE)
 Owner: rotation fine, the push registered only a fraction of presses (switch checked with a multimeter). Cause: 88b6826 read PB1
 high as pressed, but the switch pulls PB1 to GND against the internal pull-up. Released counted as an endless hold, so Long fired
@@ -135,7 +143,7 @@ Source: audit/OWNER-ANSWERS.md, plans/2026-11-16-owner-answers-impl.md, plans/20
 - C9 DONE in code 2026-11-23: 3 ECC repairs, then the bootloader stays in update mode (lib/bootloader ac1db5d, 4c584e7). Bench: only that a normal boot still reaches the app (TAMP BKP3R reads 0xB0CE0000 after 10 s).
 - C10 DONE in code 2026-11-23: bootloader bump ac1db5d, protocol e63f2f5, BP-12 screen "Chybi firmware / Pripojte PC", diag 19 STAGE_CLEAR_FAILED (4c584e7). Bench: flash only the bootloader (`mcu flashBootloader`), check the screen, then update over USB.
 - C11 DONE 2026-11-22: short song codes right-aligned with blanks (47ef1fc).
-- C12 DONE 2026-11-23, FOLDED into the emergency abort 2026-11-24 (owner item 12): the base hold ("Nouzove stop" / "Drzte 3 s") now ends in `router::emergencyAbort` like the remote MF hold (notes off, organ off, own play/record state cleared, "Preruseno" 5 s, main menu, 0x15 forwarded to the PC). Bench: hold the base button while playing, and MF 3 s on the remote; the PC must stop and send SIGNAL_STOPPED.
+- C12 REMOVED 2026-12-06 (owner: Stop does the same). Was: DONE 2026-11-23, FOLDED into the emergency abort 2026-11-24 (owner item 12): the base hold ("Nouzove stop" / "Drzte 3 s") now ends in `router::emergencyAbort` like the remote MF hold (notes off, organ off, own play/record state cleared, "Preruseno" 5 s, main menu, 0x15 forwarded to the PC). Bench: hold the base button while playing, and MF 3 s on the remote; the PC must stop and send SIGNAL_STOPPED.
 - C13 DONE 2026-11-22/23: base silences the organ on PC keepalive loss (SYS-PC-03, 6 s; e212c5c); remote EMERGENCY_OFF 0x15 handler (b8e04c4); 2026-11-24: the base also forwards 0x15 reliably to the PC and shows "Preruseno" (branch backlog/abort-1124). Bench: stop the PC process during playback (DIN silent, SSR off within 6 s); hold MF 3 s on the remote. PC-loss half PASS 2026-12-06 (no SWD: notes to the base USB MIDI, keepalive stopped; DIN read on the USB MIDI Interface): 16x CC123 + 16x CC120 at +5.45 s, log `PC lost: all notes off, organ power off` once, DIN silent after, STATUS_RESP ssr 0 when the PC returns. MF 3 s half: owner (remote key hold, covered by 8.x).
 - C18 DONE 2026-11-23: long press of the base Enter leaves the song list, Zpet row stays (88b6826). Bench: hold the button in the song list.
 - E3 DONE 2026-11-22: per-screen timing flows (e212c5c).

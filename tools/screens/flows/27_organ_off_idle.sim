@@ -1,4 +1,4 @@
-# C12: idle (no song, no recording): organ off needs no confirmation (the confirm only guards playing/recording)
+# Organ off is a plain toggle (owner 2026-12-06: no emergency stop / hold screen on the base any more)
 tick 3000
 key down
 key down

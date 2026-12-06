@@ -337,6 +337,12 @@ namespace router {
 				GUI::showNowPlaying(code);
 				break;
 			}
+			case MsgType::SIGNAL_STARTING: { // v3: organ warm-up, "Spoustim" now instead of after ~3 s
+				char code[protocol::MAX_SONG_CODE_LEN + 1];
+				payloadToString(pkt, code);
+				GUI::showStarting(code);
+				break;
+			}
 			case MsgType::SIGNAL_RECORDING:
 				GUI::recordingSignal(true); // A7: no Now Playing screen for a recording
 				break;
@@ -473,6 +479,7 @@ namespace router {
 				}
 				break;
 
+			case MsgType::SIGNAL_STARTING:
 			case MsgType::SIGNAL_PLAYING:
 			case MsgType::SIGNAL_STOPPED:
 			case MsgType::SIGNAL_ANCHOR:

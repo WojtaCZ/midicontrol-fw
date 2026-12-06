@@ -11,7 +11,6 @@
 #include "logic/now_playing.hpp"
 #include "logic/splash_guard.hpp"
 #include "logic/hold_timer.hpp"
-#include "hold_screen.hpp"
 #include "logic/song_window.hpp"
 #include "settings.hpp"
 #include "router.hpp"
@@ -303,6 +302,16 @@ public:
         markDirty();
     }
 
+    // v3 SIGNAL_STARTING: "Spoustim" with the requested code while the PC warms the organ up (owner 2026-12-06:
+    // the base shows it at once, as the remote does for its own play request)
+    void starting(const char* code) {
+        std::strncpy(code_, code, sizeof(code_) - 1);
+        code_[sizeof(code_) - 1] = '\0';
+        info_[0] = '\0';
+        machine_.starting(stmcpp::systick::getTicks());
+        markDirty();
+    }
+
     // Section label from SIGNAL_ANCHOR
     void setSection(const char* label) {
         formatSection(label, info_, sizeof(info_));
@@ -361,6 +370,7 @@ public:
 
         const State state_ = machine_.state();
         const char* title = "Prehravam";
+        if (state_ == State::Starting) title = "Spoustim";
         if (state_ == State::Stopping) title = "Zastavuji";
         if (state_ == State::Stopped) title = "Zastaveno";
         ui::drawTitleBar(fb, theme, title);
@@ -642,24 +652,12 @@ static void recordCallback(ui::MenuItem* item, void* userData) {
     syncRecordScreen();
 }
 
-// C12 / Q2-29b (owner 2026-11-23): switching the organ off while a song plays or a recording runs needs a 3 s hold of
-// the encoder button on the same hold screen as the remote's emergency stop (inc/hold_screen.hpp); switching on, or off when
-// idle, never asks. Owner 2026-11-24 (item 12): the completed hold IS the emergency abort (router::emergencyAbort: notes off,
-// organ off, playing/recording state cleared, the PC told to stop), the same as the remote's MF hold.
-static void powerOffHeld() {
-    router::emergencyAbort(true);
-    settingsItems[1].setChecked(base::current::isEnabled());
-}
-
+// Organ on/off is a plain toggle. Owner 2026-12-06: the base has no emergency stop (the 3 s hold screen of C12 / Q2-29b is
+// gone): Stop in the player does the same, and while a song plays the player screen is up, so this item is out of reach.
+// The remote's MF hold still aborts everything through the base (router::emergencyAbort -> GUI::abortAll).
 static void powerCallback(ui::MenuItem* item, void* userData) {
     (void)userData;
     if (base::current::isEnabled()) {
-        const bool busy = _nowPlayingActive || _recording.state() != recording::State::Idle;
-        if (busy) {
-            if (item) item->setChecked(true); // stays on until the hold completes
-            GUI::showHold("Nouzove stop", "Drzte 3 s", powerOffHeld);
-            return;
-        }
         base::current::disable();
     } else {
         base::current::setSource(organsrc::Source::MENU);
@@ -844,56 +842,8 @@ void keypress(ui::InputEvent event) {
     handleKey(event);
 }
 
-// Hold-to-confirm: one screen, one timer; the owner passes the action that runs at 100 %
-static HoldScreen holdScreen("", "");
-static holdtimer::Timer _holdTimer;
-static GUI::HoldCallback _holdDone = nullptr;
-static bool _holdShown = false;
-
-void showHold(const char* title, const char* hint, HoldCallback done) {
-    holdScreen.set(title, hint);
-    holdScreen.setPercent(0);
-    _holdTimer.reset();
-    _holdDone = done;
-    if (!_holdShown && !fwPushed) {
-        nav.push(&holdScreen);
-        _holdShown = true;
-    }
-    Oled::wakeupCallback();
-    nav.forceRender();
-}
-
-void hideHold() {
-    if (!_holdShown) return;
-    _holdShown = false;
-    _holdDone = nullptr;
-    if (nav.current() == &holdScreen) nav.pop();
-    nav.forceRender();
-}
-
-bool holdActive() {
-    return _holdShown;
-}
-
-void buttonHold(bool pressed, uint32_t dtMs) {
-    if (!_holdShown) return;
-    const bool done = _holdTimer.tick(pressed, dtMs);
-    const uint8_t before = holdScreen.percent();
-    holdScreen.setPercent(_holdTimer.percent());
-    if (pressed) Oled::wakeupCallback();
-    if (done) {
-        const HoldCallback cb = _holdDone;
-        hideHold();
-        if (cb) cb();
-        nav.forceRender();
-    } else if (holdScreen.percent() != before) {
-        nav.forceRender();
-    }
-}
-
 void buttonLong() {
     if (Oled::isSleeping()) return;
-    if (_holdShown) return; // the hold screen owns the button
     // Item 18: a long press leaves the song list (a short one selects)
     if (nav.current() == &songListScreen && nav.depth() > 1) {
         Oled::wakeupCallback();
@@ -914,12 +864,6 @@ static void handleKey(ui::InputEvent event) {
     }
 
     Oled::wakeupCallback();
-
-    // The hold screen: turning the encoder cancels; the button belongs to buttonHold()
-    if (_holdShown) {
-        if (event == ui::InputEvent::Up || event == ui::InputEvent::Down) hideHold();
-        return;
-    }
 
     // For MenuScreen Enter: handle Back and Submenu item types manually
     // because the navigator doesn't have RTTI to auto-detect MenuScreen
@@ -1026,6 +970,17 @@ void showNowPlaying(const char* songName) {
     nav.forceRender();
 }
 
+void showStarting(const char* songCode) {
+    nowPlayingScreen.starting(songCode);
+    if (fwPushed) return; // as showNowPlaying: the update screen stays on top
+    if (!_nowPlayingActive) {
+        _nowPlayingActive = true;
+        nav.push(&nowPlayingScreen);
+    }
+    Oled::wakeupCallback();
+    nav.forceRender();
+}
+
 void dismissNowPlaying() {
     // "Zastaveno" for a moment; render() removes the screen afterwards
     if (_nowPlayingActive) {
@@ -1047,8 +1002,6 @@ void abortAll(bool organWasOn) {
     _recording.pcLost(); // nothing records any more and no SIGNAL_STOPPED is awaited
     _recordRefused = false;
     _recordShown = false;
-    _holdShown = false;
-    _holdDone = nullptr;
     if (fwPushed) return; // the update screen stays
     nav.reset(&mainScreen);
     nav.push(&abortScreen);
@@ -1068,8 +1021,6 @@ void showFwProgress(const char* hint, uint8_t percent) {
         _pairStatusShown = false;
         _nowPlayingActive = false;
         _recordShown = false;
-        _holdShown = false;
-        _holdDone = nullptr;
         // Stack = main menu + update screen (no splash/submenu below it)
         nav.reset(&mainScreen);
         nav.push(&fwProgressScreen);

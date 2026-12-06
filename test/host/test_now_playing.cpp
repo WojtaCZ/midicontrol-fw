@@ -117,3 +117,37 @@ TEST(NowPlaying, NewSongClearsAnchor) {
 	m.forgetAnchor();
 	EXPECT_FALSE(m.addVerseAvailable());
 }
+
+// v3 SIGNAL_STARTING (owner 2026-12-06): "Spoustim" during the organ warm-up, then PLAYING turns it into Playing.
+TEST(NowPlaying, StartingThenPlaying) {
+	Machine m;
+	m.starting(100);
+	EXPECT_EQ(m.state(), State::Starting);
+	EXPECT_FALSE(m.addVerseAvailable());
+	m.anchorSeen();
+	m.toggle();
+	EXPECT_EQ(m.selection(), nowplaying::Selection::Stop) << "no add-verse before the song plays";
+	m.start();
+	EXPECT_EQ(m.state(), State::Playing);
+	EXPECT_FALSE(m.addVerseAvailable()) << "anchor seen during the warm-up does not count";
+}
+
+TEST(NowPlaying, StopDuringStartingSendsStop) {
+	Machine m;
+	m.starting(0);
+	EXPECT_EQ(m.press(200), Action::SendStop);
+	EXPECT_EQ(m.state(), State::Stopping);
+	m.stopFailed();
+	EXPECT_EQ(m.state(), State::Starting) << "a failed stop goes back to where it was";
+	EXPECT_EQ(m.press(300), Action::SendStop);
+	m.stopped(400);
+	EXPECT_EQ(m.state(), State::Stopped);
+	EXPECT_TRUE(m.expired(400 + Machine::STOPPED_SHOW_MS));
+}
+
+TEST(NowPlaying, StartingTimesOut) {
+	Machine m;
+	m.starting(1000);
+	EXPECT_FALSE(m.expired(1000 + Machine::STARTING_TIMEOUT_MS - 1));
+	EXPECT_TRUE(m.expired(1000 + Machine::STARTING_TIMEOUT_MS));
+}

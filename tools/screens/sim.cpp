@@ -6,15 +6,15 @@
 //   key <up|down|enter|back|left|right|0-9>   one key event (the encoder only produces up/down/enter)
 //   tick <ms>                                 time passes: 30 ms render steps, one-shot schedulers fire,
 //                                             the splash auto-dismisses at 3 s, the OLED sleeps after 30 s idle
-//   hold <ms>                                 the encoder button is held down for ms (GUI::buttonHold every 10 ms; a long press
-//                                             fires at 800 ms as on the device); release = button up; long = GUI::buttonLong
+//   hold <ms>                                 the encoder button is held down for ms (a long press fires at 800 ms as on the
+//                                             device, GUI::buttonLong); long = GUI::buttonLong
 //   state <k>=<v>                             pc, connected, ble, remote ("-" = none), display, song, verse,
 //                                             letter, sleeping, power, led, midi
 //   event <name> [args]                       playing <song> | stopped | anchor <label> | songs <a;b;c|-> [more]
 //                                             | songs_delay | songs_timeout | pairing <text> | pairing_key <code> | pairing_close | fw <transfer|install|error> <pct>
 //                                             | fw_end | recording <on|off> | recfail <busy|nosupport|other|none> | pclost | fail <TYPE> <timeout|nak|notsent> [text] | abort [organ] | pcalive <on|off> | sync_power | poweroff
 //   expect screen <id>                        id: splash main settings service firmware display bluetooth pairing pairkey
-//                                             songs_loading songs nowplaying fwupdate nopc recording hold error abort
+//                                             songs_loading songs nowplaying fwupdate nopc recording error abort
 //   expect text <line> | expect notext <line> exact match of one drawn text line (trimmed; a line wider
 //                                             than the display shows its clipped window, as on the OLED)
 //   expect scrolled <line>                    advances time (<= 12 s) until a scrolling line was seen from start to end
@@ -57,7 +57,6 @@ static const char *screenId() {
 	if (c == &nowPlayingScreen) return "nowplaying";
 	if (c == &fwProgressScreen) return "fwupdate";
 	if (c == &recordScreen) return "recording";
-	if (c == &holdScreen) return "hold";
 	if (c == &noPcScreen) return "nopc";
 	if (c == &errorScreen) return "error";
 	if (c == &abortScreen) return "abort";
@@ -172,6 +171,7 @@ static std::string event(const std::string &name, const std::string &rest) {
 	b = trim(b);
 	static std::string keep[4]; // payloads the GUI keeps pointers to
 	if (name == "playing") { keep[0] = rest; GUI::showNowPlaying(keep[0].c_str()); }
+	else if (name == "starting") { keep[2] = rest; GUI::showStarting(keep[2].c_str()); }
 	else if (name == "stopped") GUI::dismissNowPlaying();
 	else if (name == "anchor") { keep[1] = rest; GUI::setNowPlayingAnchor(keep[1].c_str()); }
 	else if (name == "songs") {
@@ -266,13 +266,9 @@ static int runScript(const char *path, const char *outPath) {
 		} else if (cmd == "hold") {
 			holdtimer::PressTracker tracker; // one hold command = one press
 			for (int ms = std::atoi(rest.c_str()); ms > 0; ms -= 10) {
-				GUI::buttonHold(true, 10);
 				if (tracker.tick(true, 10) == holdtimer::Press::Long) GUI::buttonLong();
 				GUI::render();
 			}
-		} else if (cmd == "release") {
-			GUI::buttonHold(false, 10);
-			GUI::render();
 		} else if (cmd == "long") {
 			GUI::buttonLong();
 			GUI::render();

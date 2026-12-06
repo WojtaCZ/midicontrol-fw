@@ -1,0 +1,21 @@
+# v3 SIGNAL_STARTING (owner 2026-12-06): "Spoustim" at once during the organ warm-up, then PLAYING; Stop during the warm-up
+tick 3000
+event starting 406A
+expect screen nowplaying
+expect text Spoustim
+event playing 406A
+expect text Prehravam
+key enter
+expect text Zastavuji
+event stopped
+tick 1600
+expect screen main
+event starting 512
+expect text Spoustim
+key enter
+expect var stops=2
+expect text Zastavuji
+event stopped
+expect text Zastaveno
+tick 1600
+expect screen main

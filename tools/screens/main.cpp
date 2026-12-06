@@ -150,6 +150,8 @@ int main(int argc, char **argv) {
 	key(E::Enter);
 
 	// Playback
+	GUI::showStarting("406A");
+	snap("now_playing_starting", "Now playing, organ warming up (v3 SIGNAL_STARTING)");
 	GUI::showNowPlaying("406A");
 	snap("now_playing", "Now playing, no section yet");
 	GUI::setNowPlayingAnchor("Sloka 2");
@@ -184,13 +186,6 @@ int main(int argc, char **argv) {
 	GUI::recordingFailed(routercore::Failure::Nak, protocol::NakReason::UNKNOWN_MSG);
 	snap("record_nosupport", "The PC is protocol v1 and cannot record");
 	key(E::Enter);
-
-	// C12: hold-to-confirm screen (organ off while playing/recording), same look as the remote power-off hold
-	GUI::checkboxPower().invoke();
-	GUI::showHold("Nouzove stop", "Drzte 3 s", []() {});
-	GUI::buttonHold(true, 1500);
-	snap("organ_off_hold", "Hold the encoder button 3 s = emergency stop (bar at 50 %); the remote MF hold looks the same");
-	GUI::hideHold();
 
 	// Item 12: emergency abort, 5 s or a key, then the main menu
 	GUI::abortAll(true);

@@ -10,8 +10,24 @@
 #include <stmcpp/register_waits.hpp>
 #include <stmcpp/gpio.hpp>
 #include <stmcpp/scheduler.hpp>
+#include <stmcpp/systick.hpp>
 
 using namespace stmcpp::units;
+
+// Bench 2026-12-06 (owner: the remote's 3 s hold bar took 5-6 s): the scheduler runs a 10 ms task at most once per
+// main-loop pass, so "+10 ms per call" stretches holds whenever the loop is slow (OLED render). Holds count real
+// elapsed time instead, capped at 100 ms per call so one long stall cannot complete a hold. Same helper on the remote.
+namespace {
+	struct ElapsedMs {
+		uint32_t last = 0; bool valid = false;
+		uint32_t step() {
+			const uint32_t now = stmcpp::systick::getTicks();
+			const uint32_t d = valid ? now - last : 10;
+			last = now; valid = true;
+			return d > 100 ? 100 : d;
+		}
+	};
+}
 
 stmcpp::scheduler::Scheduler keypressScheduler(10_ms, &base::Encoder::process, true, true);
 
@@ -146,8 +162,8 @@ namespace base::Encoder{
 
 	
 
-	static constexpr uint32_t PERIOD_MS = 10; // keypressScheduler
 	holdtimer::PressTracker tracker;
+	ElapsedMs elapsed;
 
 	uint8_t btnPress, btnPressOld = 0xff;
 
@@ -172,10 +188,10 @@ namespace base::Encoder{
 		}
 
 		// A short press is Enter, reported on RELEASE; a long press (800 ms) is its own event, so that it can leave
-		// a list without selecting an item first. While the hold screen is up the raw state feeds its timer.
+		// a list without selecting an item first.
 		const bool pressed = btnPress != 0;
-		GUI::buttonHold(pressed, PERIOD_MS);
-		switch(tracker.tick(pressed, PERIOD_MS)){
+		const uint32_t dtMs = elapsed.step();
+		switch(tracker.tick(pressed, dtMs)){
 			case holdtimer::Press::Short: GUI::keypress(ui::InputEvent::Enter); break;
 			case holdtimer::Press::Long:  GUI::buttonLong(); break;
 			case holdtimer::Press::None:  break;
