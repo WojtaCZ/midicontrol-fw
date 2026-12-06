@@ -4,6 +4,7 @@ Precondition: base and remote are paired and linked. The values are read through
 What the bench can show: the settings were applied (parameters, PHY) and the readings are plausible. The real range has to be
 checked in the church."""
 import struct
+import time
 
 import pytest
 
@@ -100,3 +101,45 @@ def test_info_keeps_the_older_fields(link, linked):
     t = info(link, proto.ADDR_REMOTE)
     assert TAG_BATTERY_MV in t and TAG_VBUS_MV in t, sorted(t)
     assert TAG_RSSI in t and TAG_PARAMS in t and TAG_COUNTERS in t, sorted(t)
+
+
+def test_base_rssi_poll_enters_command_mode(base, linked):
+    """The RNBD350 takes a "$$$" that follows a data byte within ~30 ms as data (bench 2026-12-06: 13-32 ms after a frame
+    failed 6/6, 62-104 ms entered 6/6). The base's 2 s keepalive and the 7 s poll collided on every other poll, and three
+    timeouts in a row restart the module (wedged) and drop the link. Arm the poll 10 ms after a frame left: it must still
+    get to M, three times, with no "$$$ timeout"."""
+    tx = base.sym("Bluetooth::_txRing")  # 1024 B data, then the head index
+    ticks = base.sym("stmcpp::systick::ticks_")  # ms; the firmware's duration counts us
+
+    def u32(addr):
+        return int.from_bytes(base.read(addr, 4), "little")
+
+    def sent(i, j):
+        return base.read(tx + i, j - i) if i <= j else base.read(tx + i, 1024 - i) + base.read(tx, j)
+
+    start = u32(ticks) / 1000
+    for _ in range(3):
+        head = u32(tx + 1024)
+        end = time.monotonic() + 5
+        while True:  # a protocol frame is going out (the 2 s keepalive at the latest)
+            assert time.monotonic() < end, "no frame from the base in 5 s"
+            h = u32(tx + 1024)
+            if h != head:
+                frame, head = sent(head, h), h
+                if frame.startswith(b"\x01"):
+                    break
+        base.write(base.sym("Bluetooth::_nextRssiPoll"), ((u32(ticks) + 10) * 1000).to_bytes(4, "little"))
+        out, end = b"", time.monotonic() + 1.5
+        while time.monotonic() < end:  # the session: "$$$" ... "M\r" ... "---\r"; a failed one is "$$$\r---\r"
+            h = u32(tx + 1024)
+            out, head = out + sent(head, h), h
+        assert b"$$$" in out, f"the poll did not run: {out!r}"
+        assert b"M\r" in out, f"the module did not enter command mode: {out!r}"
+
+    def stamp(line):
+        try:
+            return float(line[1:line.index("]")])
+        except ValueError:
+            return -1.0
+    timeouts = [l for l in base.debug_log() if stamp(l) > start and "$$$ timeout" in l]
+    assert timeouts == [], timeouts

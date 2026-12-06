@@ -114,6 +114,11 @@ namespace Bluetooth{
 	static char _ceLine[MAX_LINE_LEN];   // the CE line, queued as the token "@CE"
 	static constexpr char CE_TOKEN[] = "@CE";
 	static constexpr duration CMD_TIMEOUT = 1000_ms;
+	// The RNBD350 takes a "$$$" that follows a data byte within ~30 ms as data and stays in data mode (bench 2026-12-06: 13-32 ms
+	// after a frame failed 6/6, 62-104 ms entered 6/6). The 2 s keepalive met the 7 s RSSI poll on every other poll; three
+	// such timeouts in a row restart the module (wedged) and drop the link. The TX queue must be empty this long first.
+	static constexpr duration CMD_ENTRY_GUARD = 100_ms;
+	static duration _txBusyAt = 0_ms; // last time the TX queue held data (DMA consumes it at transfer complete)
 	static constexpr duration EXIT_TIMEOUT = 500_ms;
 	static constexpr duration REBOOT_TIMEOUT = 3000_ms;
 
@@ -163,6 +168,7 @@ namespace Bluetooth{
 	// Queues the whole block into the TX buffer (all or nothing) and starts DMA if needed
 	static bool _sendBytes(const uint8_t *data, size_t len) {
 		if (len == 0 || _txRing.freeSpace() < len) return false;
+		_txBusyAt = stmcpp::systick::getDuration(); // a frame queued and sent between two engine passes still counts
 		for (size_t i = 0; i < len; ++i) {
 			_txRing.push(data[i]);
 		}
@@ -269,8 +275,9 @@ namespace Bluetooth{
 				if (_mode == Mode::COMMAND) {
 					_engineState = EngineState::SEND;
 				} else {
-					// "$$$" must not mix with a protocol frame — the DMA queue must be empty
-					if (!_txRing.empty()) break;
+					// "$$$" must not mix with a protocol frame — the DMA queue must be empty, and for CMD_ENTRY_GUARD
+					if (!_txRing.empty()) { _txBusyAt = now; break; }
+					if ((now - _txBusyAt) < CMD_ENTRY_GUARD) break;
 					_sendString("$$$");
 					_engineTimestamp = now;
 					_engineState = EngineState::ENTER_CMD;
