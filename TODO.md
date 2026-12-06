@@ -54,10 +54,11 @@ a Ne on the remote the link is back by itself after ~65 s (the cycle repeats whi
 every 5 s was the reconnect job's `Z` answering `Err` with no attempt running: now a DEBUG line.
 Open (owner): should the remote treat its stored base as pending when it reconnects inside the window (that is what makes the
 recovery take ~65 s instead of ~15 s)? Should a Ne on an existing pair wipe the old bond at all? Still to run: steps 2-5.
-## Base encoder still faulty (bench 2026-11-25, to fix)
-Owner: the base encoder still misbehaves after the 2026-11-25 flash (da1fc00). Not investigated yet. Lead: `loop_stats` shows
-schedulers+Oled pass peaks of 10.6 ms (75 passes over 1 ms); check how the encoder is sampled (ISR vs main loop) and whether
-these long passes lose or double steps. Ask the owner for the exact symptom (skips, wrong direction, double steps, dead).
+## Base encoder button: polarity fixed (26f9003, 2026-12-06), owner press-test pending
+Owner: rotation fine, the push registered only a fraction of presses (switch checked with a multimeter). Cause: 88b6826 read PB1
+high as pressed, but the switch pulls PB1 to GND against the internal pull-up. Released counted as an endless hold, so Long fired
+800 ms after every real release and a press read as a release: Enter came only from quick double presses. Fix verified at idle
+over SWD (btnPress 0, no spurious Long). Still to do: owner presses Enter/long-press on the bench.
 
 ## Stack headroom: measured, ample (2026-12-05)
 - Base paints from the heap break up to SP-64 at boot (`ram::paintStack`, main.cpp); the 2026-11-25 "0 untouched" scan started at
