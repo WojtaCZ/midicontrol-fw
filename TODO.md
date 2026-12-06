@@ -98,9 +98,11 @@ bond, `diag`/`status` round trip through the remote. NOT run, because the bench 
 - `midicontroller-fw/tools/bletest` (remote over BLE): `test_inbound`, `test_robust`, `test_outbound`,
   `test_lifecycle`, `test_ota`, `SOAK_SECONDS=600 test_soak`; needs the PC BLE adapter (the remote is now bonded to the
   base: forget the bond or pair the PC first) and the logic analyzer.
-- Pairing edge cases: timeout in SCANNING (no remote nearby) must stop the scan (`X`) cleanly and not log
-  `$$$ timeout`; pairing a remote that still holds an old bond (retry path); the old stored RN4870 address in settings
-  after an upgrade; pairing while connected (K,1 first).
+- ~~Pairing edge cases: SCANNING timeout, old bond, old stored RN4870 address, pairing while connected~~ DONE 2026-12-06
+  (BENCH 5.3 PASS; a remote bonded to a *different* base not covered: one base on the bench).
+- Some base boots log `cmd failed: ST,0010,0010,0000,00FA` then `module reboot` (2026-12-06, diag-base ids 352/353 and
+  after the 5.3 run); init recovers and the link comes up. Find out whether the module rejects ST right after its own
+  reboot (timing) or the RNBD350 answers differently; check over CDC diag only.
 - Reconnect soak: 20+ base resets and remote power cycles, link back each time without the 5 s Z/C loop.
 - Base ST-Link AP access (`examination failed`): find out whether it is the probe, the SWD cable or a locked/low-power
   MCU state; until then the base is updated over USB (`midicontrol --cmd "update base ..."`).
@@ -155,7 +157,7 @@ Source: audit/OWNER-ANSWERS.md, plans/2026-11-16-owner-answers-impl.md, plans/20
 
 ## Open bench list (base, owner present)
 - Flash set: base, bootloader and remote together, then run tools/basetest.
-- BP-1: force a W25Q header write failure and check the diag record and that the app still boots (needs a safe method, ask the owner).
+- ~~BP-1: force a W25Q header write failure and check the diag record and that the app still boots~~ DONE 2026-12-06 on the remote (BENCH 8.3: SWD-injected `stageClearFailed`, diag 19 seen via the daemon, the app boots). The base bootloader has no W25Q staging.
 - Q2-17: remote connected while the base updates over USB: remote shows "Zakladna: aktualizace", Play refused BUSY (A8).
 - Rear LED labels and order (USB, DISPLAY, CURRENT, MIDI A, MIDI B, BLUETOOTH, pixel order 0..5) against the printed labels, colours with master LED on/off.
 - Q3-11: capture the RNBD350 module UART after a connect (stuck command mode, see the remote's open item "stuck cmd mode"), and a long old-set batch.
