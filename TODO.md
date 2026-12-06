@@ -33,7 +33,7 @@ read but returned no data") because the base USB CDC disappears, and the run han
 dropping off USB is worth a root cause: next step is a run with base fault/reset-cause readout (`fault::` / RCC_CSR) right
 after the CDC disappears.
 
-## D3 Pairing confirmation on both devices (2026-11-24; step 1 passes 2026-12-05, steps 2-5 OPEN)
+## D3 Pairing confirmation on both devices (2026-11-24; steps 1-3 PASS 2026-12-05/06; steps 4-5 owner)
 The base pairing now ends in a handshake (see CLAUDE.md, Pairing): code shown on base and remote, Ano on both stores the bond; Ne, timeout or a silent peer: `K,1` + unbond of the asking remote only (`LB`, `U,<slot>`; not when it is the stored remote), settings untouched. Also `Y` after config/reboot/disconnect (audit B1). Flash BOTH devices (an old remote does not answer `PAIR_REQ`, pairing then fails after 5 s). Already bonded boards stay bonded (a bonded reconnect needs no handshake), no re-pair needed.
 Bench steps:
 1. Pair new: base Nastaveni -> Sparovat ovladac; remote Nastaveni -> Sparovat zakl. Both show `Sparovat? Kod nnnnnn` (same number, cursor on Ne). Left+OK (Ano) on both: base says Sparovano, link reconnects, MIDI/PC path works.
@@ -55,7 +55,12 @@ Owner decisions 2026-12-06: (a) the remote trusts its stored base inside the win
 starts a re-pair). (b) Ne/timeout removes only the asking device's bond on both sides (`LB` -> `U,<slot>`, `Bluetooth::queueUnbond`),
 never `U,Z`; the 3-failure self-heal `U,Z` stays. Pairing a different base: the old base must be off/out of range during the
 window (it reconnects as the bond). A peer bonded under another (random) address does not match by MAC and keeps its slot.
-Still to run: steps 2-5.
+Bench 2026-12-06 (base b60c6c7, remote 2eae7cf; SWD only drove window/keys/resets, results from the base log CDC + DIAG_GET
+answered by the remote): step 2 PASS 4/4 - Ano base/Ne remote `pairing failed (3)`, Ne base/Ano remote `(2)`, Ne both `(3)`, no
+answer `(3)` at +30 s (the remote's timeout rejects first); never `pairing done`, stored remote kept, bonded link back in 12-15 s.
+After a reject the log shows `uart error (1)`, `$$$ timeout`, `cmd failed: K,1` and 2 `connect failed during setup` before the
+reconnect (harmless, noted). Step 3 PASS 3/3: reset remote / base / both -> bonded reconnect in ~6.3 s, no pairing lines.
+Still to run (owner, not automatable here): step 4 power cycle (the remote runs from the PPK2, no power toggle), step 5 phone.
 ## Base encoder button: polarity fixed (26f9003, 2026-12-06), owner confirmed working 2026-12-06 (DONE)
 Owner: rotation fine, the push registered only a fraction of presses (switch checked with a multimeter). Cause: 88b6826 read PB1
 high as pressed, but the switch pulls PB1 to GND against the internal pull-up. Released counted as an endless hold, so Long fired
@@ -119,7 +124,7 @@ Applied and verified on the bench: `SGA/SGC,0F` (module caps at +14 dBm), `ST` +
 
 ## Owner answers 2026-11-16: implementation backlog (base firmware) - finished items
 Source: audit/OWNER-ANSWERS.md, plans/2026-11-16-owner-answers-impl.md, plans/2026-11-23-owner-answers.md (2026-11-23 overrides older plans). All merged into main.
-- C1 DONE 2026-11-22: All Notes Off at every boot (fea1ac9). Bench: DIN capture of 32 messages after a power-on boot.
+- C1 DONE 2026-11-22: All Notes Off at every boot (fea1ac9). Bench PASS 2026-12-06: 32 messages on DIN OUT (USB MIDI interface) after a base reset.
 - C2 DONE 2026-11-22: master LED off darkens every rear LED, no start-up colour flash (76c9820). Bench: rear LEDs with master off.
 - C3 DONE 2026-11-22/23: Nahraj recording screen (894a8b0, d295364); redone 2026-11-23 like Prehravani with the same Stop icon, owner item 7 (38908a1). Bench: look on the OLED, Nahraj against the real PC.
 - C4 DONE 2026-11-22: knob on NowPlaying selects Stop / Pridat sloku (2031ae9). Bench: add verse sends REPLAY_ANCHOR 0x14.
@@ -131,7 +136,7 @@ Source: audit/OWNER-ANSWERS.md, plans/2026-11-16-owner-answers-impl.md, plans/20
 - C10 DONE in code 2026-11-23: bootloader bump ac1db5d, protocol e63f2f5, BP-12 screen "Chybi firmware / Pripojte PC", diag 19 STAGE_CLEAR_FAILED (4c584e7). Bench: flash only the bootloader (`mcu flashBootloader`), check the screen, then update over USB.
 - C11 DONE 2026-11-22: short song codes right-aligned with blanks (47ef1fc).
 - C12 DONE 2026-11-23, FOLDED into the emergency abort 2026-11-24 (owner item 12): the base hold ("Nouzove stop" / "Drzte 3 s") now ends in `router::emergencyAbort` like the remote MF hold (notes off, organ off, own play/record state cleared, "Preruseno" 5 s, main menu, 0x15 forwarded to the PC). Bench: hold the base button while playing, and MF 3 s on the remote; the PC must stop and send SIGNAL_STOPPED.
-- C13 DONE 2026-11-22/23: base silences the organ on PC keepalive loss (SYS-PC-03, 6 s; e212c5c); remote EMERGENCY_OFF 0x15 handler (b8e04c4); 2026-11-24: the base also forwards 0x15 reliably to the PC and shows "Preruseno" (branch backlog/abort-1124). Bench: stop the PC process during playback (DIN silent, SSR off within 6 s); hold MF 3 s on the remote.
+- C13 DONE 2026-11-22/23: base silences the organ on PC keepalive loss (SYS-PC-03, 6 s; e212c5c); remote EMERGENCY_OFF 0x15 handler (b8e04c4); 2026-11-24: the base also forwards 0x15 reliably to the PC and shows "Preruseno" (branch backlog/abort-1124). Bench: stop the PC process during playback (DIN silent, SSR off within 6 s); hold MF 3 s on the remote. PC-loss half PASS 2026-12-06 (no SWD: notes to the base USB MIDI, keepalive stopped; DIN read on the USB MIDI Interface): 16x CC123 + 16x CC120 at +5.45 s, log `PC lost: all notes off, organ power off` once, DIN silent after, STATUS_RESP ssr 0 when the PC returns. MF 3 s half: owner (remote key hold, covered by 8.x).
 - C18 DONE 2026-11-23: long press of the base Enter leaves the song list, Zpet row stays (88b6826). Bench: hold the button in the song list.
 - E3 DONE 2026-11-22: per-screen timing flows (e212c5c).
 - Item 8 fault audit DONE 2026-11-23: fresh-stack capture, NMI + STACK_OVERFLOW kinds, INFO FAULT_LAST (0d1831d; remote d0efa06). Bench: force stack overflow and NMI on base and remote, read FAULT_LAST from the PC, provoke a remote HardFault and find the DIAG record after reboot.
