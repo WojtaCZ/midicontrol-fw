@@ -160,8 +160,10 @@ namespace base::Encoder{
 
 	void process(){
 
-		// Read the state of encoder switch gpio (high = pressed)
-		btnPress = encoder_btn.read();
+		// Read the encoder switch: it pulls PB1 to GND, the internal pull-up holds it high when released (low = pressed).
+		// 88b6826 (2026-11-23) read high as pressed: the idle button then counted as one endless hold (Long fired 800 ms
+		// after every real press) and a real press counted as a release, so Enter came only from quick double presses.
+		btnPress = encoder_btn.read() ? 0 : 1;
 
 		// A button that is down at power-up does not count until it is released
 		if(btnPressOld == 0xff){

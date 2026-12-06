@@ -101,7 +101,7 @@ The bootloader shows the update on the OLED (title, hint and progress bar).
 
 ## Hardware Pin Map (key pins)
 
-- PB0/PB2 — Rotary encoder A/B, PB1 — encoder push
+- PB0/PB2 — Rotary encoder A/B, PB1 — encoder push (low = pressed, internal pull-up)
 - PA4 — SSR current source enable (organ mains)
 - PA0 — formerly the RN4870 MODE pin: the RNBD350 adapter has no MODE pin, so PA0 is driven high and drives nothing (D22); PA1 — BLE module RST (active low)
 - PA2/PA3 — USART2 TX/RX to RN4870 (no RTS/CTS wired → module flow control off, `SR,0000`)
