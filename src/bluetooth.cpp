@@ -98,7 +98,7 @@ namespace Bluetooth{
 	// [[gnu::used]]: the bench tests read the counters through the debugger
 	[[gnu::used]] static linkstats::Stats _stats;
 	static char _connHandle[8] = "";          // handle of the live connection from %CONNECT% (RNBD350 only)
-	static char _lineBuf[8];                  // current text line of a command reply (for the reply to M)
+	static char _lineBuf[24];                 // current text line of a command reply (M: "-35", LB: "1,<12 hex MAC>,<type>")
 	static uint8_t _lineLen = 0;
 	static bool _lineOver = false;
 	static bool _rssiPending = false;         // the command in flight is M
@@ -118,6 +118,12 @@ namespace Bluetooth{
 	static constexpr uint8_t MAX_LINE_LEN = 96; // CE (connect on 1M and Coded) is 81 characters; job slots stay small (RAM)
 	static char _ceLine[MAX_LINE_LEN];   // the CE line, queued as the token "@CE"
 	static constexpr char CE_TOKEN[] = "@CE";
+	// Remove one peer's bond: LB lists "<idx>,<MAC>,<type>" lines, the token "@UB" after it becomes U,<idx> of the line whose
+	// MAC matches, or nothing when none does (bench 2026-12-06: U,<idx> on a real bond AOK, on an empty slot Err)
+	static constexpr char UB_TOKEN[] = "@UB";
+	static char _unbondMac[13] = "";
+	static bool _bondScan = false;  // the command in flight is the LB of an unbond job
+	static uint8_t _unbondIndex = 0;
 	static constexpr duration CMD_TIMEOUT = 1000_ms;
 	// The RNBD350 takes a "$$$" that follows a data byte within ~30 ms as data and stays in data mode (bench 2026-12-06: 13-32 ms
 	// after a frame failed 6/6, 62-104 ms entered 6/6). The 2 s keepalive met the 7 s RSSI poll on every other poll; three
@@ -206,6 +212,10 @@ namespace Bluetooth{
 					_rssiPending = false;
 				}
 			}
+			if (_bondScan && _lineLen > 0 && !_lineOver) {
+				int idx = blestatus::bondIndex(_lineBuf, _unbondMac);
+				if (idx) _unbondIndex = static_cast<uint8_t>(idx);
+			}
 			_lineLen = 0;
 			_lineOver = false;
 		} else if (_lineLen < sizeof(_lineBuf) - 1) {
@@ -251,6 +261,7 @@ namespace Bluetooth{
 
 	static void _finishJob() {
 		_rssiPending = false;
+		_bondScan = false;
 		_jobCount = 0;
 		_jobIndex = 0;
 		_engineState = EngineState::IDLE;
@@ -311,12 +322,30 @@ namespace Bluetooth{
 
 			case EngineState::SEND: {
 				char line[MAX_LINE_LEN + 1];
+				char unbond[8];
 				const char *cmd = strcmp(_jobCommands[_jobIndex], CE_TOKEN) == 0 ? _ceLine : _jobCommands[_jobIndex];
+				if (strcmp(cmd, UB_TOKEN) == 0) {
+					_bondScan = false;
+					if (_unbondIndex == 0) {
+						// No bond of that peer (it never bonded, or under another address): nothing to send, the job goes on
+						Debug::log(Debug::Level::INFO, "ble", "no bond of %s", _unbondMac);
+						_clearResponseFlags();
+						_sawPrompt = true;
+						_engineTimestamp = now;
+						_engineState = EngineState::WAIT_RESP;
+						break;
+					}
+					snprintf(unbond, sizeof(unbond), "U,%u", static_cast<unsigned>(_unbondIndex));
+					Debug::log(Debug::Level::INFO, "ble", "unbond %s (slot %u)", _unbondMac, static_cast<unsigned>(_unbondIndex));
+					cmd = unbond;
+				}
 				snprintf(line, sizeof(line), "%s\r", cmd);
 				_clearResponseFlags();
 				_rebootSeen = false;
 				if (!_sendString(line)) break; // TX queue full, try next time
 				_rssiPending = (strcmp(cmd, "M") == 0);
+				_bondScan = (strcmp(cmd, "LB") == 0 && _jobIndex + 1 < _jobCount && strcmp(_jobCommands[_jobIndex + 1], UB_TOKEN) == 0);
+				if (_bondScan) _unbondIndex = 0;
 				if (strcmp(cmd, "R,1") == 0) _rebootExpected = true;
 				Debug::log(Debug::Level::DEBUG, "ble", "cmd %s", cmd);
 				_engineTimestamp = now;
@@ -589,6 +618,15 @@ namespace Bluetooth{
 	[[gnu::used, gnu::noinline]] bool queueCommand(const char *command) {
 		const char *const commands[] = {command};
 		return _queueJob(commands, 1);
+	}
+
+	[[gnu::used, gnu::noinline]] bool queueUnbond(const char *mac) {
+		if (!mac || strlen(mac) != 12) return false;
+		// The MAC is copied now: a new pairing attempt may overwrite the caller's buffer before the job runs
+		strncpy(_unbondMac, mac, sizeof(_unbondMac) - 1);
+		_unbondMac[sizeof(_unbondMac) - 1] = '\0';
+		const char *const commands[] = {"LB", UB_TOKEN};
+		return _queueJob(commands, 2);
 	}
 
 	bool isPairing() {

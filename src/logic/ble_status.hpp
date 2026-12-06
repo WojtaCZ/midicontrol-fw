@@ -13,6 +13,11 @@ namespace blestatus {
 	// false when the text is not a CONNECT event with an address type and a non-empty MAC.
 	bool parseConnect(const char *s, int &type, char *mac, size_t macSize);
 
+	// A line of the RNBD350 reply to LB (list bonds): "<index>,<MAC>,<address type>", index 1-8. Bench 2026-12-06: lines such as
+	// "1,40843204625F,..." then "END"; with no bonds only "END". U,<index> removes that one bond (AOK; Err on an empty slot).
+	// Returns the index when the line is the bond of mac (12 hex digits, any case), otherwise 0.
+	int bondIndex(const char *line, const char *mac);
+
 	// SYS-LINK-07: the remote link is usable only when connected, the stream is open and the peer accepted (secured with
 	// the bonded address). Used for GET_STATUS bleConnected and for BUSY vs UNREACHABLE.
 	constexpr bool linkUsable(bool connected, bool streamOpen, bool peerAccepted) {

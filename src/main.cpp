@@ -47,7 +47,7 @@ static bool _secureOnStreamOpen = false;
 // The address from the last %CONNECT% belongs to the stored remote (outside pairing) or to the pairing address (CONNECTING).
 // Only then does %SECURED%/%BONDED% make the peer accepted (Bluetooth::setPeerAccepted) and its frames get executed.
 static bool _peerAddrMatched = false;
-// Pairing: one more connection attempt after a drop. The first connection after the base lost its bond (U,Z, new base)
+// Pairing: one more connection attempt after a drop. The first connection after the base lost its bond (self-heal U,Z, new base)
 // while the remote still holds the old one ends in %CONNECT%%DISCONNECT%; the next attempt bonds (bench 2026-10-25).
 static uint8_t _pairAddrType = 0;
 static bool _pairRetried = false;
@@ -106,7 +106,8 @@ static void pairingTimeout() {
 // ── Pairing handshake (D3, 2026-11-24, protocol/pairing.hpp) ──
 // A remote that secured inside a user-started pairing is only "pending": just PAIR_* frames pass (Bluetooth::setPairPending). The bond
 // (settings remote address, peer accepted) is stored only after the remote answered our protocol AND the user pressed Ano here and on the
-// remote with the same code. Ne, timeout or a silent peer: K,1 + U,Z (the module forgets the bond) and nothing is stored.
+// remote with the same code. Ne, timeout or a silent peer: K,1 + the asking remote's bond only (LB, U,<slot>) and nothing is
+// stored; the bond of the stored remote and of other devices stays (owner 2026-12-06, was U,Z = every bond).
 // Bonded reconnects (no pairing in progress) skip all of this.
 // Outbox: sendProtocolPacket refuses a frame while the BLE engine is busy (base: not idle right after %SECURED%; remote: not
 // in data mode yet). A frame sent once and dropped stalled the handshake until the 5 s reply timeout (bench 2026-11-24), so
@@ -133,6 +134,14 @@ static void pairSend(protocol::MsgType type, const uint8_t *payload, size_t len)
 	pairFlush();
 }
 
+// A failed handshake forgets only the remote that asked (the address of the pairing connectTo). The stored remote asking again
+// keeps its bond: settings still name it, and its next reconnect must not need a fresh bond (as the remote keeps its base).
+static void unbondAsking() {
+	const char *mac = Bluetooth::pendingConnectAddr();
+	if (!mac[0] || strcasecmp(mac, settings::remoteAddr()) == 0) return;
+	if (!Bluetooth::queueUnbond(mac)) Debug::log(Debug::Level::WARNING, "ble", "unbond not queued");
+}
+
 static void pairStep(protocol::pairing::Step step) {
 	using protocol::pairing::Step;
 	using PS = Bluetooth::PairingState;
@@ -157,7 +166,7 @@ static void pairStep(protocol::pairing::Step step) {
 			Bluetooth::setPairPending(false);
 			Bluetooth::setBonded(false);
 			if (Bluetooth::isConnected() && !Bluetooth::queueCommand("K,1")) Debug::log(Debug::Level::WARNING, "ble", "K,1 not queued");
-			if (!Bluetooth::queueCommand("U,Z")) Debug::log(Debug::Level::WARNING, "ble", "U,Z not queued");
+			unbondAsking();
 			pairingFinished(false, PS::BONDING);
 			using F = protocol::pairing::Fail;
 			if (why == F::REJECTED_LOCAL || why == F::REJECTED_PEER) GUI::showPairingResult("Zamitnuto");
@@ -204,7 +213,7 @@ static bool pairLinkDown() {
 	s_pair.reset();
 	GUI::closePairingConfirm();
 	Bluetooth::setPairPending(false);
-	if (!Bluetooth::queueCommand("U,Z")) Debug::log(Debug::Level::WARNING, "ble", "U,Z not queued");
+	unbondAsking();
 	pairingFinished(false, Bluetooth::PairingState::BONDING);
 	return true;
 }

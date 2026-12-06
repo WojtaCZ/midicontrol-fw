@@ -112,5 +112,16 @@ namespace blestatus {
 		out = r;
 		return true;
 	}
-}
 
+	int bondIndex(const char *line, const char *mac) {
+		auto hex = [](char c) { return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'); };
+		auto up = [](char c) { return (c >= 'a' && c <= 'f') ? static_cast<char>(c - 'a' + 'A') : c; };
+		if (!line || !mac || line[0] < '1' || line[0] > '8' || line[1] != ',') return 0;
+		const char *a = line + 2;
+		for (int i = 0; i < 12; i++) {
+			if (!hex(a[i]) || !hex(mac[i]) || up(a[i]) != up(mac[i])) return 0;
+		}
+		if (a[12] != '\0' && a[12] != ',') return 0;
+		return line[0] - '0';
+	}
+}

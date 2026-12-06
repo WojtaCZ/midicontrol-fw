@@ -211,3 +211,23 @@ TEST(BleScanCommand, StayInCommandModeOnlyWhileTheScanRuns) {
 	EXPECT_FALSE(staysInCommandMode("FE,01E0,0190,03,00", true, true));   // Err
 	EXPECT_FALSE(staysInCommandMode("Z", true, false));
 }
+
+// Owner 2026-12-06: a failed pairing removes only the asking device's bond (LB, then U,<index>), never all (U,Z)
+TEST(BleBondList, IndexOfTheMatchingBond) {
+	EXPECT_EQ(blestatus::bondIndex("1,40843204625F,0", "40843204625F"), 1);
+	EXPECT_EQ(blestatus::bondIndex("8,40843204625f,1", "40843204625F"), 8); // any case
+	EXPECT_EQ(blestatus::bondIndex("3,40843204625F", "40843204625F"), 3);   // no type field
+}
+
+TEST(BleBondList, OtherLinesDoNotMatch) {
+	EXPECT_EQ(blestatus::bondIndex("1,10B1DF04F934,1", "40843204625F"), 0); // another device
+	EXPECT_EQ(blestatus::bondIndex("END", "40843204625F"), 0);
+	EXPECT_EQ(blestatus::bondIndex("", "40843204625F"), 0);
+	EXPECT_EQ(blestatus::bondIndex("0,40843204625F,0", "40843204625F"), 0); // index out of 1-8
+	EXPECT_EQ(blestatus::bondIndex("9,40843204625F,0", "40843204625F"), 0);
+	EXPECT_EQ(blestatus::bondIndex("1,40843204625", "40843204625F"), 0);    // truncated
+	EXPECT_EQ(blestatus::bondIndex("1,40843204625F0", "40843204625F"), 0);  // longer address
+	EXPECT_EQ(blestatus::bondIndex("1,40843204625F,0", ""), 0);
+	EXPECT_EQ(blestatus::bondIndex(nullptr, "40843204625F"), 0);
+	EXPECT_EQ(blestatus::bondIndex("1,40843204625F,0", nullptr), 0);
+}

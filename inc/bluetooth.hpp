@@ -279,6 +279,9 @@ namespace Bluetooth{
 
     // Queues one command (without \r) into the command queue. Returns false when the queue is full.
     bool queueCommand(const char *command);
+    // Removes the bond of one peer (12 hex characters): LB, then U,<its slot>, nothing when it has no bond. Other bonds stay.
+    // false = invalid address or command queue full
+    bool queueUnbond(const char *mac);
 
     // First pairing with the controller (from the menu): [K,1], Z, F and the SCANNING state. The rest of the state machine
     // (connect, B, timeout) is driven by the main loop from the status messages. Returns 1 when pairing is already running or the command queue is full.

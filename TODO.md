@@ -34,14 +34,13 @@ dropping off USB is worth a root cause: next step is a run with base fault/reset
 after the CDC disappears.
 
 ## D3 Pairing confirmation on both devices (2026-11-24; step 1 passes 2026-12-05, steps 2-5 OPEN)
-The base pairing now ends in a handshake (see CLAUDE.md, Pairing): code shown on base and remote, Ano on both stores the bond; Ne, timeout or a silent peer: `K,1` + `U,Z`, settings untouched. Also `Y` after config/reboot/disconnect (audit B1). Flash BOTH devices (an old remote does not answer `PAIR_REQ`, pairing then fails after 5 s). Already bonded boards stay bonded (a bonded reconnect needs no handshake), no re-pair needed.
+The base pairing now ends in a handshake (see CLAUDE.md, Pairing): code shown on base and remote, Ano on both stores the bond; Ne, timeout or a silent peer: `K,1` + unbond of the asking remote only (`LB`, `U,<slot>`; not when it is the stored remote), settings untouched. Also `Y` after config/reboot/disconnect (audit B1). Flash BOTH devices (an old remote does not answer `PAIR_REQ`, pairing then fails after 5 s). Already bonded boards stay bonded (a bonded reconnect needs no handshake), no re-pair needed.
 Bench steps:
 1. Pair new: base Nastaveni -> Sparovat ovladac; remote Nastaveni -> Sparovat zakl. Both show `Sparovat? Kod nnnnnn` (same number, cursor on Ne). Left+OK (Ano) on both: base says Sparovano, link reconnects, MIDI/PC path works.
 2. Reject: repeat, Ano on one and Ne on the other (and once with Ne on both, once with no answer for 30 s): base `Zamitnuto`/`Parovani selhalo`, remote `Zamitnuto, znovu`, base settings keep the old remote, link does not stay up.
 3. Bonded reconnect: reset the remote, then the base: reconnects with NO popup on either device.
 4. Power cycle both together and each alone: reconnect without prompt.
 5. Phone check: a phone (nRF Connect) cannot connect to the base at any time (Y) and cannot finish pairing with the remote window (no `Sparovat?` ever completes).
-Open: Ne/timeout leaves the module with `U,Z`: the old remote bond on the base is gone, a second pairing of the same pair re-bonds silently.
 
 **Bench 2026-11-25: step 1 failed; root cause found and base fixed 2026-12-05.** On 2026-12-05 Ano on both devices pairs fine
 (DONE on both, link back over Coded). The endless `connect failed during setup` came after a FAILED handshake on an already bonded
@@ -52,13 +51,16 @@ the base showed the bond). Fix (base): 3 setup failures in a row on the stored r
 `stale bond, unbonding` (`linkstats::Stats::staleBondSuspected`, host test ConsecutiveSetupFailuresSuspectAStaleBond). Bench: after
 a Ne on the remote the link is back by itself after ~65 s (the cycle repeats while the remote window is open). The `cmd failed: Z`
 every 5 s was the reconnect job's `Z` answering `Err` with no attempt running: now a DEBUG line.
-Open (owner): should the remote treat its stored base as pending when it reconnects inside the window (that is what makes the
-recovery take ~65 s instead of ~15 s)? Should a Ne on an existing pair wipe the old bond at all? Still to run: steps 2-5.
-## Base encoder button: polarity fixed (26f9003, 2026-12-06), owner press-test pending
+Owner decisions 2026-12-06: (a) the remote trusts its stored base inside the window (bond, not pending; only a `PAIR_REQ` from it
+starts a re-pair). (b) Ne/timeout removes only the asking device's bond on both sides (`LB` -> `U,<slot>`, `Bluetooth::queueUnbond`),
+never `U,Z`; the 3-failure self-heal `U,Z` stays. Pairing a different base: the old base must be off/out of range during the
+window (it reconnects as the bond). A peer bonded under another (random) address does not match by MAC and keeps its slot.
+Still to run: steps 2-5.
+## Base encoder button: polarity fixed (26f9003, 2026-12-06), owner confirmed working 2026-12-06 (DONE)
 Owner: rotation fine, the push registered only a fraction of presses (switch checked with a multimeter). Cause: 88b6826 read PB1
 high as pressed, but the switch pulls PB1 to GND against the internal pull-up. Released counted as an endless hold, so Long fired
 800 ms after every real release and a press read as a release: Enter came only from quick double presses. Fix verified at idle
-over SWD (btnPress 0, no spurious Long). Still to do: owner presses Enter/long-press on the bench.
+over SWD (btnPress 0, no spurious Long). Owner confirmed on the bench 2026-12-06.
 
 ## Stack headroom: measured, ample (2026-12-05)
 - Base paints from the heap break up to SP-64 at boot (`ram::paintStack`, main.cpp); the 2026-11-25 "0 untouched" scan started at
