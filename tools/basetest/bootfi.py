@@ -25,6 +25,8 @@ FLASH, FLASH_ECCR, FLASH_SR, FLASH_CR = 0x40022000, 0x40022018, 0x40022010, 0x40
 ECCD, ECCC = 1 << 31, 1 << 30
 OP_ERASE, OP_PROGRAM, OP_MEASURE_ERASE, OP_MEASURE_PROGRAM, OP_ERASE_THEN_PROGRAM, OP_MEASURE_ERASE_THEN_PROGRAM = range(6)
 
+REMOTE_BIN = os.environ.get("BASETEST_REMOTE_BIN", os.path.join(REMOTE_FW, "build", "midicontroller-fw-update.bin"))
+
 BOARDS = {
     "base": dict(cpu="stm32g4x.cpu", app=0x08008000, app_end=0x0801F800, page=2048,
                  rcc_apbenr=0x40021058, bkp3r=0x4000250C,  # RCC_APB1ENR1, TAMP_BKP3R (G431)
@@ -34,8 +36,10 @@ BOARDS = {
     "remote": dict(cpu="stm32g0x.cpu", app=0x08004000, app_end=0x0801F800, page=2048,
                    rcc_apbenr=0x4002103C, bkp3r=0x4000B10C,  # RCC_APBENR1, TAMP_BKP3R (G071)
                    bl_elf=os.path.join(REMOTE_FW, "build", "bootloader", "remote-bootloader.elf"),
-                   update_hex=os.path.join(REMOTE_FW, "build", "midicontroller-fw-update.hex"),
-                   update_bin=os.path.join(REMOTE_FW, "build", "midicontroller-fw-update.bin")),
+                   # BASETEST_REMOTE_BIN (as in test_ota.py): the OTA images and the gdb ELF (BASETEST_REMOTE_ELF) must come from the
+                   # same build, or app_matches() calls the flashed image "other" (build/ and build-g/ differ in the build time)
+                   update_hex=os.path.splitext(REMOTE_BIN)[0] + ".hex",
+                   update_bin=REMOTE_BIN),
 }
 
 

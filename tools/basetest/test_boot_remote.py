@@ -62,7 +62,7 @@ F6_LOG = os.path.join(OUT, "f6-silent-remote.log")
 
 def _remote_sym(suffix: str) -> int:
     import subprocess
-    elf = os.path.join(bootfi.REMOTE_FW, "build", "midicontroller-fw.elf")
+    elf = os.environ.get("BASETEST_REMOTE_ELF", os.path.join(bootfi.REMOTE_FW, "build", "midicontroller-fw.elf"))
     out = subprocess.run(["arm-none-eabi-nm", "-C", elf], capture_output=True, text=True, check=True).stdout
     return next(int(l.split()[0], 16) for l in out.splitlines() if l.endswith(suffix))
 
