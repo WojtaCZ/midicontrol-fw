@@ -100,9 +100,12 @@ bond, `diag`/`status` round trip through the remote. NOT run, because the bench 
   base: forget the bond or pair the PC first) and the logic analyzer.
 - ~~Pairing edge cases: SCANNING timeout, old bond, old stored RN4870 address, pairing while connected~~ DONE 2026-12-06
   (BENCH 5.3 PASS; a remote bonded to a *different* base not covered: one base on the bench).
-- Some base boots log `cmd failed: ST,0010,0010,0000,00FA` then `module reboot` (2026-12-06, diag-base ids 352/353 and
-  after the 5.3 run); init recovers and the link comes up. Find out whether the module rejects ST right after its own
-  reboot (timing) or the RNBD350 answers differently; check over CDC diag only.
+- ~~Some base boots log `cmd failed: ST,0010,0010,0000,00FA` then `module reboot`~~ DONE 2026-12-06: the module drops the ST
+  line whole on every 3rd-4th boot (0 bytes back, also with a 3 s wait; reproduced 8/25 with SWD resets, checked over CDC diag),
+  so a silent config command is now sent once more; 0/24 failures after, link up every boot. "module reboot" is our own R,1.
+- Every base boot: the first reconnect ~5.3 s after boot logs `connect failed during setup` (rssi -128, conn 0/0/0) and the
+  second ~0.3-1.9 s later succeeds (seen 2026-12-06 in every one of ~60 SWD-reset boots). Find out why the first CE fails (module not
+  ready after R,1 + Y?); it costs up to ~2 s of link-up at boot.
 - Reconnect soak: 20+ base resets and remote power cycles, link back each time without the 5 s Z/C loop.
 - Base ST-Link AP access (`examination failed`): find out whether it is the probe, the SWD cable or a locked/low-power
   MCU state; until then the base is updated over USB (`midicontrol --cmd "update base ..."`).

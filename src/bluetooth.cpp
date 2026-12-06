@@ -73,6 +73,7 @@ namespace Bluetooth{
 	static volatile bool _rebootSeen = false;
 	// Module self-test (Bluetooth info page): bytes received since power-on, %REBOOT% after the last RST pulse
 	[[gnu::used]] static volatile uint32_t _rxBytes = 0;
+	static uint32_t _rxBytesAtSend = 0; // _rxBytes when the current command went out ("cmd failed" tells silence from garbage)
 	static bool _resetOk = false;
 
 	// Received protocol packets (filled by process())
@@ -125,6 +126,10 @@ namespace Bluetooth{
 	static bool _bondScan = false;  // the command in flight is the LB of an unbond job
 	static uint8_t _unbondIndex = 0;
 	static constexpr duration CMD_TIMEOUT = 1000_ms;
+	// The RNBD350 drops a whole command line now and then while it stores the previous setting (bench 2026-12-06: ST after
+	// SGC got no byte back on every 3rd boot, 8/25, even with 3 s; R,1 right after was answered; sent again it is answered at
+	// once). A config command that gets no byte at all within CMD_TIMEOUT goes out once more before it counts as failed.
+	static bool _cmdResent = false;
 	// The RNBD350 takes a "$$$" that follows a data byte within ~30 ms as data and stays in data mode (bench 2026-12-06: 13-32 ms
 	// after a frame failed 6/6, 62-104 ms entered 6/6). The 2 s keepalive met the 7 s RSSI poll on every other poll; three
 	// such timeouts in a row restart the module (wedged) and drop the link. The TX queue must be empty this long first.
@@ -233,6 +238,7 @@ namespace Bluetooth{
 			_sawPrompt = true;
 			_mode = Mode::COMMAND;
 			_lineLen = 0; // the reply starts after the prompt
+			_lineBuf[0] = '\0';
 			_lineOver = false;
 		} else if (endsWith("AOK", 3)) {
 			_sawAok = true;
@@ -264,6 +270,7 @@ namespace Bluetooth{
 	}
 
 	static void _finishJob() {
+		_cmdResent = false;
 		_rssiPending = false;
 		_bondScan = false;
 		_jobCount = 0;
@@ -274,6 +281,7 @@ namespace Bluetooth{
 	// End of a command mode session: commands from index `keepFrom` (queued only during EXIT_CMD / WAIT_REBOOT, when
 	// the state machine no longer sends them) are moved to the start and executed by the next "$$$" session — they must not be lost.
 	static void _finishJobKeepQueued(uint8_t keepFrom) {
+		_cmdResent = false;
 		_rssiPending = false;
 		uint8_t remaining = (keepFrom < _jobCount) ? static_cast<uint8_t>(_jobCount - keepFrom) : 0;
 		for (uint8_t i = 0; i < remaining; ++i) {
@@ -348,6 +356,7 @@ namespace Bluetooth{
 				_clearResponseFlags();
 				_rebootSeen = false;
 				if (!_sendString(line)) break; // TX queue full, try next time
+				_rxBytesAtSend = _rxBytes;
 				_rssiPending = (strcmp(cmd, "M") == 0);
 				_bondScan = (strcmp(cmd, "LB") == 0 && _jobIndex + 1 < _jobCount && strcmp(_jobCommands[_jobIndex + 1], UB_TOKEN) == 0);
 				if (_bondScan) _unbondIndex = 0;
@@ -360,12 +369,25 @@ namespace Bluetooth{
 
 			case EngineState::WAIT_RESP:
 				if (_sawPrompt || _sawProgress || (now - _engineTimestamp) > CMD_TIMEOUT) {
+					if (_configJob && !_cmdResent && !(_sawPrompt || _sawProgress) && _rxBytes == _rxBytesAtSend) {
+						Debug::log(Debug::Level::INFO, "ble", "no answer to %s, sending it again", _jobCommands[_jobIndex]);
+						_cmdResent = true;
+						_engineState = EngineState::SEND;
+						break;
+					}
+					_cmdResent = false;
 					if (_sawErr && _sawPrompt && strcmp(_jobCommands[_jobIndex], "Z") == 0) {
 						// Z with no connection attempt running answers Err: expected before every reconnect CE (was a WARNING every 5 s)
 						Debug::log(Debug::Level::DEBUG, "ble", "Z: no attempt to cancel");
 					} else if (_sawErr || !(_sawPrompt || _sawProgress)) {
-						// The bare command ("C", "Z") would say nothing in the log — add context
-						Debug::log(Debug::Level::WARNING, "ble", "cmd failed: %s", _jobCommands[_jobIndex]);
+						// The bare command ("C", "Z") would say nothing in the log — add context. A timeout also says how many
+						// bytes came back since the send and the partial reply line: 0 bytes = the module stayed silent.
+						if (_sawErr) {
+							Debug::log(Debug::Level::WARNING, "ble", "cmd failed: %s (Err)", _jobCommands[_jobIndex]);
+						} else {
+							Debug::log(Debug::Level::WARNING, "ble", "cmd failed: %s (no prompt, %lu B, aok %u, \"%s\")", _jobCommands[_jobIndex],
+									   static_cast<unsigned long>(_rxBytes - _rxBytesAtSend), static_cast<unsigned>(_sawAok), _lineBuf);
+						}
 					}
 					_jobIndex++;
 					if (_jobIndex < _jobCount) {
