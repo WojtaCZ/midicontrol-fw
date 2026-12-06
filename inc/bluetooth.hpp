@@ -288,6 +288,8 @@ namespace Bluetooth{
     uint8_t startPairing();
     // Stops scanning (X). false = command queue full
     bool stopScan();
+    // The link went down (%DISCONNECT%, or %ERR_CONN% while connected): drops queued K,1 not sent yet, no "$$$" for 250 ms
+    void linkGone();
     // Connect to the address from the advertisement: C,<address type 0/1>,<12 hex characters>. false = command queue full
     bool connectTo(uint8_t addrType, const char *addr);
     // Address of the last connectTo() (12 hex characters; "" before the first call)

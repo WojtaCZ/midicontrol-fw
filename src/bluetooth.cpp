@@ -130,6 +130,10 @@ namespace Bluetooth{
 	// such timeouts in a row restart the module (wedged) and drop the link. The TX queue must be empty this long first.
 	static constexpr duration CMD_ENTRY_GUARD = 100_ms;
 	static duration _txBusyAt = 0_ms; // last time the TX queue held data (DMA consumes it at transfer complete)
+	// No "$$$" this soon after the link went down (D3 bench 2026-12-06: a "$$$" ~80 ms after %DISCONNECT% timed out and a UART
+	// error followed; the module is busy ending the link). See linkGone().
+	static constexpr duration LINK_GONE_GUARD = 250_ms;
+	static duration _cmdHoldUntil = 0_ms;
 	static constexpr duration EXIT_TIMEOUT = 500_ms;
 	static constexpr duration REBOOT_TIMEOUT = 3000_ms;
 
@@ -294,6 +298,7 @@ namespace Bluetooth{
 					// "$$$" must not mix with a protocol frame — the DMA queue must be empty, and for CMD_ENTRY_GUARD
 					if (!_txRing.empty()) { _txBusyAt = now; break; }
 					if ((now - _txBusyAt) < CMD_ENTRY_GUARD) break;
+					if (now < _cmdHoldUntil) break;
 					_sendString("$$$");
 					_engineTimestamp = now;
 					_engineState = EngineState::ENTER_CMD;
@@ -651,6 +656,21 @@ namespace Bluetooth{
 	}
 
 	bool stopScan() { return queueCommand("X"); }
+
+	void linkGone() {
+		// A K,1 not sent yet is obsolete: it would run on no link ("cmd failed: K,1"). Sent or in-flight commands stay.
+		uint8_t firstUnsent = 0;
+		switch (_engineState) {
+			case EngineState::IDLE: firstUnsent = 0; break;
+			case EngineState::EXIT_CMD: firstUnsent = _jobIndex; break; // only commands for the next session are left
+			// ENTER_CMD, SEND, WAIT_*: index _jobIndex is in flight or next, and SEND must not find it gone
+			default: firstUnsent = static_cast<uint8_t>(_jobIndex + 1); break;
+		}
+		uint8_t before = _jobCount;
+		_jobCount = static_cast<uint8_t>(blestatus::dropUnsent(_jobCommands, _jobCount, firstUnsent, "K,1"));
+		if (_jobCount != before) Debug::log(Debug::Level::DEBUG, "ble", "link gone: %u queued K,1 dropped", static_cast<unsigned>(before - _jobCount));
+		_cmdHoldUntil = stmcpp::systick::getDuration() + LINK_GONE_GUARD;
+	}
 
 	static char _connectAddr[13] = "";
 

@@ -231,3 +231,39 @@ TEST(BleBondList, OtherLinesDoNotMatch) {
 	EXPECT_EQ(blestatus::bondIndex(nullptr, "40843204625F"), 0);
 	EXPECT_EQ(blestatus::bondIndex("1,40843204625F,0", nullptr), 0);
 }
+
+// D3 bench 2026-12-06: a failed pairing handshake queues K,1, and the remote drops the link itself ~50-80 ms later, before the
+// engine's "$$$" (100 ms guard). The K,1 then ran on no link: "cmd failed: K,1", or "$$$ timeout" + "uart error" right after
+// the disconnect. Unsent K,1 is dropped once the link is gone; sent commands and every other command stay, in order.
+TEST(BleJobQueue, DropsUnsentDisconnectOnly) {
+	char q[10][32] = {"K,1", "LB", "@UB"};
+	EXPECT_EQ(dropUnsent(q, 3, 0, "K,1"), 2u);
+	EXPECT_STREQ(q[0], "LB");
+	EXPECT_STREQ(q[1], "@UB");
+}
+
+TEST(BleJobQueue, KeepsCommandsAlreadySent) {
+	char q[10][32] = {"K,1", "Z", "K,1", "FE"};
+	// index 0-1 are sent (session running), only the second K,1 goes
+	EXPECT_EQ(dropUnsent(q, 4, 2, "K,1"), 3u);
+	EXPECT_STREQ(q[0], "K,1");
+	EXPECT_STREQ(q[1], "Z");
+	EXPECT_STREQ(q[2], "FE");
+}
+
+TEST(BleJobQueue, EmptiesAQueueOfOnlyDisconnects) {
+	char q[10][32] = {"K,1", "K,1"};
+	EXPECT_EQ(dropUnsent(q, 2, 0, "K,1"), 0u);
+}
+
+TEST(BleJobQueue, FirstUnsentPastTheEndChangesNothing) {
+	char q[10][32] = {"K,1"};
+	EXPECT_EQ(dropUnsent(q, 1, 1, "K,1"), 1u);
+	EXPECT_EQ(dropUnsent(q, 1, 5, "K,1"), 1u);
+	EXPECT_STREQ(q[0], "K,1");
+}
+
+TEST(BleJobQueue, MatchesTheWholeCommandOnly) {
+	char q[10][32] = {"K,1x", "K"};
+	EXPECT_EQ(dropUnsent(q, 2, 0, "K,1"), 2u);
+}

@@ -780,6 +780,7 @@ extern "C" int main(void) {
 						break;
 					}
 					{
+						Bluetooth::linkGone();
 						linkstats::Stats &ls = Bluetooth::linkStats();
 						bool errConn = command->getType() == Bluetooth::Command::Type::ERR_CONN;
 						int rssi = ls.rssiNow(stmcpp::systick::getTicks());

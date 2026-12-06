@@ -4,6 +4,7 @@
 //   %CONNECT,0,10B1DF04F934,0072%  %DISCONNECT,0072%  %CONN_PARAM,0010,0000,0048,0072%
 // Hardware independent; host tests in test/host/test_ble_status.cpp.
 #include <cstddef>
+#include <cstring>
 
 namespace blestatus {
 	// s is "word" or "word,<fields>"
@@ -22,6 +23,19 @@ namespace blestatus {
 	// the bonded address). Used for GET_STATUS bleConnected and for BUSY vs UNREACHABLE.
 	constexpr bool linkUsable(bool connected, bool streamOpen, bool peerAccepted) {
 		return connected && streamOpen && peerAccepted;
+	}
+
+	// Command queue of the module engine: removes every `cmd` at index >= firstUnsent (commands before it are sent or in flight),
+	// keeps the rest in order, returns the new count. Used to drop a queued K,1 once the link is already gone (D3 bench 2026-12-06).
+	template <size_t N>
+	unsigned dropUnsent(char (*queue)[N], unsigned count, unsigned firstUnsent, const char *cmd) {
+		unsigned out = firstUnsent < count ? firstUnsent : count;
+		for (unsigned i = out; i < count; ++i) {
+			if (strcmp(queue[i], cmd) == 0) continue;
+			if (out != i) memcpy(queue[out], queue[i], N);
+			++out;
+		}
+		return out;
 	}
 
 	// Module self-test for the Bluetooth info page, so a re-soldered module can be checked without a probe.
