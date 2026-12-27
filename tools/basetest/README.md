@@ -78,7 +78,7 @@ point `BASETEST_REMOTE_ELF` at it:
 
 ```bash
 S=/path/to/scratch
-printf '%s\n' 'include(/workspace/MIDICONTROL/midicontroller-fw/cmake/toolchain-arm-none-eabi.cmake)' \
+printf '%s\n' 'include(/workspace/midicontroller-fw/cmake/toolchain-arm-none-eabi.cmake)' \
   'set(CMAKE_C_FLAGS_RELEASE "-O2 -g" CACHE INTERNAL "")' 'set(CMAKE_CXX_FLAGS_RELEASE "-O2 -g" CACHE INTERNAL "")' \
   'set(CMAKE_ASM_FLAGS_RELEASE "-g" CACHE INTERNAL "")' > $S/tc-g.cmake
 (cd ../../../midicontroller-fw && cmake -S . -B $S/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$S/tc-g.cmake \
