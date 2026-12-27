@@ -21,7 +21,7 @@ Hardware: [`docs/HARDWARE.md`](docs/HARDWARE.md). Architecture and conventions f
 
 ```bash
 git submodule update --init --recursive
-mcu build            # or: cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-arm-none-eabi.cmake && cmake --build build -j
+mcu build            # or: cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-arm-none-eabi.cmake -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
 mcu size             # flash / RAM against the budget in .mcu-profile.json (RAM is close to its limit)
 ```
 
@@ -40,7 +40,7 @@ powered from USB, so pulling the cable switches the organ off at once in every b
 
 ```bash
 # organ power off 30 s after the PC is lost
-cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-arm-none-eabi.cmake -DPC_LOSS_SSR_OFF_DELAY_S=30
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=cmake/toolchain-arm-none-eabi.cmake -DCMAKE_BUILD_TYPE=Release -DPC_LOSS_SSR_OFF_DELAY_S=30
 cmake --build build -j
 ```
 

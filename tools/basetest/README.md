@@ -102,7 +102,7 @@ build dir and two variables:
 
 ```bash
 R=$PWD; V=/path/to/scratch/d2     # run from the repo root; the image must be in $V/build
-cmake -S . -B $V/build -DCMAKE_TOOLCHAIN_FILE=$R/cmake/toolchain-arm-none-eabi.cmake -DPC_LOSS_SSR_OFF_DELAY_S=2
+cmake -S . -B $V/build -DCMAKE_TOOLCHAIN_FILE=$R/cmake/toolchain-arm-none-eabi.cmake -DCMAKE_BUILD_TYPE=Release -DPC_LOSS_SSR_OFF_DELAY_S=2
 cmake --build $V/build -j
 (cd $V && openocd -c "adapter serial <base probe>" -f $R/openocd.cfg -f $R/tools/basetest/land_flash.cfg)
 cd tools/basetest && BASETEST_BASE_ELF=$V/build/midicontrol-fw.elf BASETEST_PC_LOSS=2 python -m pytest -m hw test_pc_loss.py
