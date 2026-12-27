@@ -94,6 +94,23 @@ export BASETEST_REMOTE_ELF=$S/build/midicontroller-fw.elf
   `PAIRING_LOG` (default `/tmp/basetest-pairing.log`) collects the status lines of both modules.
 - `test_relay.py` expects a paired, connected remote and its probe free (`remote_probe`).
 
+## PC loss (`test_pc_loss.py`)
+
+Loses the PC in three ways (keepalive stops, port closed, D+ pull-up dropped through the probe) and checks the SSR pin and the
+log. The SSR is on for a few seconds only. It checks the default build; an image with other `PC_LOSS_*` options needs its own
+build dir and two variables:
+
+```bash
+R=$PWD; V=/path/to/scratch/d2     # run from the repo root; the image must be in $V/build
+cmake -S . -B $V/build -DCMAKE_TOOLCHAIN_FILE=$R/cmake/toolchain-arm-none-eabi.cmake -DPC_LOSS_SSR_OFF_DELAY_S=2
+cmake --build $V/build -j
+(cd $V && openocd -c "adapter serial <base probe>" -f $R/openocd.cfg -f $R/tools/basetest/land_flash.cfg)
+cd tools/basetest && BASETEST_BASE_ELF=$V/build/midicontrol-fw.elf BASETEST_PC_LOSS=2 python -m pytest -m hw test_pc_loss.py
+```
+
+`BASETEST_PC_LOSS` is the delay in seconds, or `off` for `-DPC_LOSS_SSR_OFF=OFF`. Flash the default image again afterwards.
+Not covered: a really pulled cable (the base loses its power) and All Notes Off on DIN (dead on the bench, SYS-NOTE-05).
+
 ## Automatic landing (`land_flash.cfg`, `land_check.py`)
 
 `.land.json` lets Claude land changes on `main` by itself (skill `land` in the docker-dev container). After the build and host

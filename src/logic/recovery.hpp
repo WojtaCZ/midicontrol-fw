@@ -21,4 +21,39 @@ namespace recovery {
 	  private:
 		bool _wasPresent = false;
 	};
+
+	// SYS-PC-03 (owner 2026-12-26): when the organ power (SSR) goes off after a PC loss. All Notes Off is not part of
+	// this, it always goes out at once. `enabled` and `delayMs` are build options (CMake PC_LOSS_SSR_OFF,
+	// PC_LOSS_SSR_OFF_DELAY_S). onLoss() on the PcLossGuard edge, then poll() on every pass, the same one included
+	// (delay 0 = off at once). The switch-off is dropped when the PC is back, and when the SSR is seen off: somebody
+	// who then switches it on by hand with no PC keeps it on (D19).
+	class PcLossPowerOff {
+	  public:
+		constexpr PcLossPowerOff(bool enabled, uint32_t delayMs) : _delayMs(delayMs), _enabled(enabled) {}
+
+		void onLoss(uint32_t nowMs, bool ssrOn) {
+			_since = nowMs;
+			_pending = _enabled && ssrOn;
+		}
+
+		// true once, when the SSR must go off now
+		bool poll(uint32_t nowMs, bool pcPresent, bool ssrOn) {
+			if (!_pending) return false;
+			if (pcPresent || !ssrOn) {
+				_pending = false;
+				return false;
+			}
+			if (nowMs - _since < _delayMs) return false;
+			_pending = false;
+			return true;
+		}
+
+		bool pending() const { return _pending; }
+
+	  private:
+		uint32_t _since = 0;
+		uint32_t _delayMs;
+		bool	 _enabled;
+		bool	 _pending = false;
+	};
 }

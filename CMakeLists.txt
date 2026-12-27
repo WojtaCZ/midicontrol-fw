@@ -62,6 +62,23 @@ else()
 	add_compile_definitions(MC_MIDI_RUNNING_STATUS=0)
 endif()
 
+# SYS-PC-03 (owner 2026-12-26): organ power (SSR) after the base loses the PC. All Notes Off always goes out at once.
+#   -DPC_LOSS_SSR_OFF=OFF            the SSR stays on (only the 2 h backstop, SYS-IDLE-04, still switches it off)
+#   -DPC_LOSS_SSR_OFF_DELAY_S=<n>    the SSR goes off n seconds after the loss (0..7199); a PC that returns cancels it
+# The loss itself is declared 6 s after the last PC frame, the delay runs from there. The base is powered from USB, so a
+# pulled cable cuts the SSR at once whatever is set here.
+option(PC_LOSS_SSR_OFF "Switch the organ power off when the PC is lost" ON)
+set(PC_LOSS_SSR_OFF_DELAY_S 0 CACHE STRING "Seconds from the PC loss to the organ power going off (0 = at once)")
+if(NOT PC_LOSS_SSR_OFF_DELAY_S MATCHES "^(0|[1-9][0-9]?[0-9]?[0-9]?)$" OR PC_LOSS_SSR_OFF_DELAY_S GREATER 7199)
+	message(FATAL_ERROR "PC_LOSS_SSR_OFF_DELAY_S must be whole seconds, 0 to 7199 (got '${PC_LOSS_SSR_OFF_DELAY_S}')")
+endif()
+if(PC_LOSS_SSR_OFF)
+	add_compile_definitions(MC_PC_LOSS_SSR_OFF=1)
+else()
+	add_compile_definitions(MC_PC_LOSS_SSR_OFF=0)
+endif()
+add_compile_definitions(MC_PC_LOSS_SSR_OFF_DELAY_S=${PC_LOSS_SSR_OFF_DELAY_S})
+
 #set(TOOLCHAIN_PREFIX "C:/Program Files (x86)/GNU Arm Embedded Toolchain/10/")
 
 # Replace with appropriate linker script

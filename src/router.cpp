@@ -35,6 +35,14 @@
 
 using namespace stmcpp::units;
 
+// Build options, see CMakeLists.txt (PC_LOSS_SSR_OFF, PC_LOSS_SSR_OFF_DELAY_S)
+#ifndef MC_PC_LOSS_SSR_OFF
+#define MC_PC_LOSS_SSR_OFF 1
+#endif
+#ifndef MC_PC_LOSS_SSR_OFF_DELAY_S
+#define MC_PC_LOSS_SSR_OFF_DELAY_S 0
+#endif
+
 namespace router {
 
 	using protocol::MsgType;
@@ -81,6 +89,7 @@ namespace router {
 	// Diagnostics (log): last reported state of the peers, dropped frames and a full CDC buffer
 	static bool _pcAliveLogged = false;
 	static recovery::PcLossGuard _pcLossGuard;
+	static recovery::PcLossPowerOff _pcLossPowerOff(MC_PC_LOSS_SSR_OFF != 0, MC_PC_LOSS_SSR_OFF_DELAY_S * 1000u);
 	static bool _remoteAliveLogged = false;
 	static uint16_t _badFrames = 0;
 	static uint16_t _cdcOverflows = 0;
@@ -599,12 +608,12 @@ namespace router {
 
 	// Changes in PC/Remote availability and a summary of dropped frames (at most once per second) into the log
 	static void logChanges() {
-		// SYS-PC-03: PC present -> lost (USB unplugged/unmounted or keepalive timeout): stop the organ sounding
-		// and switch the SSR off. Once per transition; a base that never saw a PC keeps power (D19).
-		if (_pcLossGuard.update(tud_mounted() && isPcAlive())) {
+		// SYS-PC-03: PC present -> lost (keepalive timeout, or USB unmounted by the host): stop the organ sounding
+		// at once; the SSR follows below. Once per transition; a base that never saw a PC keeps power (D19).
+		const bool pcPresent = tud_mounted() && isPcAlive();
+		if (_pcLossGuard.update(pcPresent)) {
 			midi::sendStuckNoteCleanup();
-			base::current::disable();
-			GUI::syncPowerCheckbox();
+			_pcLossPowerOff.onLoss(nowMs(), base::current::isEnabled());
 			// SM-1: nothing plays any more; "Zastaveno", then the "Cekam na PC" overlay over the main menu
 			GUI::dismissNowPlaying();
 			// A3 / owner 2026-11-16: the number we left on the indicator goes, a foreign master's number stays
@@ -614,7 +623,20 @@ namespace router {
 			_dedup.forget(protocol::ADDR_PC);
 			_signalDedup.forget();
 			_pcSession.forget();
-			Debug::log(Debug::Level::WARNING, "router", "PC lost: all notes off, organ power off");
+			if (!MC_PC_LOSS_SSR_OFF) {
+				Debug::log(Debug::Level::WARNING, "router", "PC lost: all notes off, organ power not changed");
+			} else if (MC_PC_LOSS_SSR_OFF_DELAY_S != 0 && _pcLossPowerOff.pending()) {
+				Debug::log(Debug::Level::WARNING, "router", "PC lost: all notes off, organ power off in %u s",
+						   static_cast<unsigned>(MC_PC_LOSS_SSR_OFF_DELAY_S));
+			} else {
+				Debug::log(Debug::Level::WARNING, "router", "PC lost: all notes off, organ power off");
+			}
+		}
+		// Owner 2026-12-26: at once, after a delay or never (build options PC_LOSS_SSR_OFF, PC_LOSS_SSR_OFF_DELAY_S)
+		if (_pcLossPowerOff.poll(nowMs(), pcPresent, base::current::isEnabled())) {
+			base::current::disable();
+			GUI::syncPowerCheckbox();
+			if (MC_PC_LOSS_SSR_OFF_DELAY_S != 0) Debug::log(Debug::Level::WARNING, "router", "PC still lost: organ power off");
 		}
 		// Q1-1 c: backstop for a manual on without a PC (D19 keeps it on otherwise): All Notes Off, SSR off
 		if (_backstop.poll(nowMs(), base::current::isEnabled())) {
