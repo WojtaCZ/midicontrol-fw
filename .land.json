@@ -1,0 +1,14 @@
+{
+  "base": "main",
+  "verify": [
+    "mcu build",
+    "mcu size",
+    "cmake -S . -B build-host -G Ninja -DHOST_TESTS=ON && cmake --build build-host && ctest --test-dir build-host --output-on-failure -j8"
+  ],
+  "bench": {
+    "probe": "004200443335510C35383531",
+    "commands": [
+      "openocd -c \"adapter serial $LAND_PROBE\" -f openocd.cfg -f tools/basetest/land_flash.cfg && python3 tools/basetest/land_check.py"
+    ]
+  }
+}

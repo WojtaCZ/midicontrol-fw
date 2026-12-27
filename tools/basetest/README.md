@@ -94,6 +94,13 @@ export BASETEST_REMOTE_ELF=$S/build/midicontroller-fw.elf
   `PAIRING_LOG` (default `/tmp/basetest-pairing.log`) collects the status lines of both modules.
 - `test_relay.py` expects a paired, connected remote and its probe free (`remote_probe`).
 
+## Automatic landing (`land_flash.cfg`, `land_check.py`)
+
+`.land.json` lets Claude land changes on `main` by itself (skill `land` in the docker-dev container). After the build and host
+tests, `land_flash.cfg` flashes the app of the base through the probe named there (never the bootloader or the settings page)
+and `land_check.py` checks over USB that the base runs exactly that commit, does not reboot and records no new fault. It does
+not test features. Close other users of the base's CDC port and probe first.
+
 ## Things to know
 
 - Log (`Debug`, `test_log.py`): ring of 1536 B in no-init RAM at 0x20007860 (after the 0x60 B fault block at 0x20007800; order pinned in the linker script) (`Debug::_log`, header `{magic 0x4C4F4721,
